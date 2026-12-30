@@ -1,8 +1,10 @@
-# Vicus Bellum — Blender sprity přírody, zvířat a jednotek.
-# Spuštění: blender -b --python tools/blender_sprites.py [-- --only=nature|units|jméno,...]
+# Vicus Bellum — Blender sprity přírody, zvířat a jednotek (5 směrů v pruhu = 8 se zrcadlením).
+# Spuštění: blender -b --python tools/blender_sprites.py [-- --only=nature|units|jméno,... --samples=24 --threads=1 --colors=96]
 # Výstup: assets/nature/<jméno>.png, assets/units/<typ>_<frame>.png
 import bpy, math, os, sys, random
 from mathutils import Vector
+from bpy_extras.object_utils import world_to_camera_view
+from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 random.seed(7)
@@ -301,16 +303,16 @@ def shield(kind, pos):
         cyl((x, y, z), 0.36, 0.06, WOOD_L, 18, rot=(0, math.radians(90), 0))
         sphere((x + 0.05, y, z), (0.07, 0.11, 0.11), IRON, 10)
 
-def helmet(kind, hz):
+def helmet(kind, hx, hz):
     if kind in ("galea", "galea_bronze", "crest"):
         m = BRONZE if kind == "galea_bronze" else IRON
-        sphere((0, 0, hz + 0.05), (0.20, 0.20, 0.17), m, 14)
-        box((-0.16, 0, hz - 0.10), (0.16, 0.34, 0.05), m, rot=(0, math.radians(28), 0))
-        box((0.17, 0, hz + 0.02), (0.10, 0.30, 0.04), m)  # kšilt
+        sphere((hx, 0, hz + 0.05), (0.20, 0.20, 0.17), m, 14)
+        box((hx - 0.16, 0, hz - 0.10), (0.16, 0.34, 0.05), m, rot=(0, math.radians(28), 0))
+        box((hx + 0.17, 0, hz + 0.02), (0.10, 0.30, 0.04), m)  # kšilt
         if kind == "crest":
-            box((0, 0, hz + 0.30), (0.10, 0.46, 0.22), RED)  # příčný hřeben centuriona
+            box((hx, 0, hz + 0.30), (0.10, 0.46, 0.22), RED)  # příčný hřeben centuriona
     elif kind == "cap":
-        sphere((0, 0, hz + 0.06), (0.19, 0.19, 0.14), BRONZE, 12)
+        sphere((hx, 0, hz + 0.06), (0.19, 0.19, 0.14), BRONZE, 12)
 
 def humanoid(cfg, pose):
     """Postava čelem +X. pose: idle/walk1/walk2/attack/gather."""
@@ -355,10 +357,7 @@ def humanoid(cfg, pose):
         sphere((hx - 0.05, 0, head_z + 0.05), (0.23, 0.22, 0.24), CREAM, 12)
         sphere((hx + 0.05, 0, head_z), (0.17, 0.16, 0.185), SKIN, 12)
     elif cfg.get("helmet"):
-        helmet(cfg["helmet"], head_z)
-        # posun helmy s náklonem hlavy
-        for o in bpy.context.scene.objects:
-            pass
+        helmet(cfg["helmet"], hx, head_z)
     else:
         sphere((hx - 0.03, 0, head_z + 0.07), (0.19, 0.185, 0.17), hair_m, 12)
         sphere((hx + 0.06, 0, head_z - 0.02), (0.16, 0.16, 0.17), SKIN, 12)
@@ -439,10 +438,10 @@ def siege(kind, pose):
         for sx in (-0.8, 0.8):
             for sy in (-0.42, 0.42):
                 box((sx, sy, 0.95), (0.11, 0.11, 0.85), WOOD)
-        # střecha z prken
+        # střecha z prken (áčko)
         for sgn in (-1, 1):
             box((0, sgn * 0.30, 1.52), (2.05, 0.72, 0.07), WOOD_L,
-                rot=(sgn * math.radians(38), 0, 0))
+                rot=(-sgn * math.radians(38), 0, 0))
         swing = 0.22 if pose == "attack" else 0.0
         cyl((swing, 0, 0.92), 0.17, 1.9, WOOD_L, 12, rot=(0, math.radians(90), 0))
         box((0.98 + swing, 0, 0.92), (0.22, 0.40, 0.40), IRON)
@@ -463,13 +462,28 @@ def siege(kind, pose):
         cone((0.78, 0, 1.0), 0.07, 0.0, 0.24, IRON, 8, rot=(0, math.radians(-90), 0))
 
 # ---------------- render ----------------
-def setup(res):
+# 5 unikátních směrů pro 2:1 izo kameru na (+0.612, +0.612, +0.5): S, SE, E, NE, N
+# (NW, W, SW se ve hře zrcadlí z NE, E, SE)
+STRIP_ANGLES_DEG = [45, 90, 135, 180, 225]
+DIR_NATURE = {
+    "sheep_idle": (lambda: sheep(), 1.85, 0.52),
+    "sheep_graze": (lambda: sheep(True), 1.85, 0.52),
+    "sheep_walk": (lambda: sheep(False, True), 1.85, 0.52),
+    "deer_idle": (lambda: deer(), 2.55, 0.78),
+    "deer_graze": (lambda: deer(True), 2.55, 0.78),
+    "boar": (boar, 1.95, 0.45),
+}
+
+def setup(res, samples=24, threads=0):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 48
+    scene.cycles.samples = samples
     scene.cycles.use_denoising = False
     scene.cycles.device = "CPU"
+    if threads > 0:
+        scene.render.threads_mode = "FIXED"
+        scene.render.threads = threads
     scene.render.resolution_x = res
     scene.render.resolution_y = res
     scene.render.film_transparent = True
@@ -510,54 +524,102 @@ def render_to(scene, path):
     bpy.ops.render.render(write_still=True)
     print("RENDERED", os.path.basename(path))
 
+def render_strip(scene, cam, res, out_path, colors=96):
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    bpy.context.view_layer.update()
+    origin = world_to_camera_view(scene, cam, Vector((0, 0, 0)))
+    anchor_y = round(1.0 - origin.y, 4)
+    root = bpy.data.objects.new("Root", None)
+    scene.collection.objects.link(root)
+    for o in list(scene.objects):
+        if o.type == "MESH" and o.parent is None:
+            o.parent = root
+    frames = []
+    for i, deg in enumerate(STRIP_ANGLES_DEG):
+        root.rotation_euler[2] = math.radians(deg)
+        tmp = f"{out_path}.tmp{i}.png"
+        scene.render.filepath = tmp
+        bpy.ops.render.render(write_still=True)
+        im = Image.open(tmp).convert("RGBA")
+        frames.append(im.copy())
+        im.close()
+        os.remove(tmp)
+    strip = Image.new("RGBA", (res * len(frames), res), (0, 0, 0, 0))
+    for i, im in enumerate(frames):
+        strip.paste(im, (i * res, 0))
+    q = strip.quantize(colors=colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    q.save(out_path, optimize=True)
+    print(f"RENDERED_STRIP {os.path.basename(out_path)} {strip.size[0]}x{strip.size[1]} anchorY={anchor_y}")
+
+def parse_arg(prefix, default=None):
+    for a in sys.argv:
+        if a.startswith(prefix):
+            return a.split("=", 1)[1]
+    return default
+
 def main():
-    args = [a for a in sys.argv if a.startswith("--only=")]
-    only = args[0].split("=")[1].split(",") if args else None
+    only_raw = parse_arg("--only=")
+    only = [x.strip() for x in only_raw.split(",") if x.strip()] if only_raw else None
+    samples = int(parse_arg("--samples=", "24"))
+    threads = int(parse_arg("--threads=", "0"))
+    colors = int(parse_arg("--colors=", "96"))
     def wanted(name, group):
         return only is None or group in only or name in only
-    # příroda a zvířata: 384 px
+    # statická příroda (jen na vyžádání --only=static_nature nebo konkrétní jméno)
     for name, (builder, span) in NATURE.items():
-        if not wanted(name, "nature"):
+        if name in DIR_NATURE:
             continue
-        scene, cam = setup(384)
+        if only is None or not ("static_nature" in only or name in only):
+            continue
+        scene, cam = setup(384, samples=max(samples, 32), threads=threads)
         MATS.clear(); palette()
         builder()
         aim(cam, (0, 0, span * 0.34), span)
         render_to(scene, os.path.join(ROOT, "assets", "nature", name + ".png"))
-    # lidé: 256 px, 4-5 framů
+    # zvířata: 5směrný pruh, 192 px
+    for name, (builder, span, tz) in DIR_NATURE.items():
+        if not wanted(name, "animals") and not wanted(name, "nature"):
+            continue
+        scene, cam = setup(192, samples=samples, threads=threads)
+        MATS.clear(); palette()
+        builder()
+        aim(cam, (0, 0, tz), span)
+        render_strip(scene, cam, 192, os.path.join(ROOT, "assets", "nature", name + ".png"), colors=colors)
+    # lidé: 5směrný pruh, 192 px, 4-5 framů
     for name, cfg in UNITS_CFG.items():
         if not wanted(name, "units"):
             continue
         poses = ["idle", "walk1", "walk2", "attack"] + (["gather"] if name == "villager" else [])
         for pose in poses:
-            scene, cam = setup(256)
+            scene, cam = setup(192, samples=samples, threads=threads)
             MATS.clear(); palette()
-            # konfigurace odkazuje na materiály z předchozí scény -> přemapovat podle jména
             cfg2 = {k: (MATS[v] if isinstance(v, str) and v in MATS else v)
                     for k, v in cfg.items()}
             humanoid(cfg2, pose)
-            aim(cam, (0, 0, 0.95), 2.75)
-            render_to(scene, os.path.join(ROOT, "assets", "units", f"{name}_{pose}.png"))
+            aim(cam, (0, 0, 0.95), 2.80)
+            render_strip(scene, cam, 192, os.path.join(ROOT, "assets", "units", f"{name}_{pose}.png"), colors=colors)
+    # jízda: 5směrný pruh, 256 px
     for name, cfg in CAVALRY_CFG.items():
         if not wanted(name, "units"):
             continue
         for pose in ["idle", "walk1", "walk2", "attack"]:
-            scene, cam = setup(320)
+            scene, cam = setup(256, samples=samples, threads=threads)
             MATS.clear(); palette()
             cfg2 = {k: (MATS[v] if isinstance(v, str) and v in MATS else v)
                     for k, v in cfg.items()}
             horse_rider(cfg2, pose)
-            aim(cam, (0.1, 0, 1.05), 3.6)
-            render_to(scene, os.path.join(ROOT, "assets", "units", f"{name}_{pose}.png"))
+            aim(cam, (0, 0, 1.05), 3.70)
+            render_strip(scene, cam, 256, os.path.join(ROOT, "assets", "units", f"{name}_{pose}.png"), colors=colors)
+    # obléhací stroje: 5směrný pruh, 256 px
     for name in ("ram", "ballista", "barbRam"):
         if not wanted(name, "units"):
             continue
         for pose in ["idle", "attack"]:
-            scene, cam = setup(320)
+            scene, cam = setup(256, samples=samples, threads=threads)
             MATS.clear(); palette()
             siege("ram" if "am" in name else "ballista", pose)
-            aim(cam, (0, 0, 0.8), 3.4)
-            render_to(scene, os.path.join(ROOT, "assets", "units", f"{name}_{pose}.png"))
+            aim(cam, (0, 0, 0.80), 3.45)
+            render_strip(scene, cam, 256, os.path.join(ROOT, "assets", "units", f"{name}_{pose}.png"), colors=colors)
     print("DONE")
 
 main()

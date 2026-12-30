@@ -38,22 +38,22 @@
   "anchorX": 217.9,
   "anchorY": 435.6,
   "footW": 381.1,
-  "w": 3,
-  "h": 2
+  "w": 2,
+  "h": 3
  },
  "range": {
   "anchorX": 217.9,
   "anchorY": 429.7,
   "footW": 381.1,
-  "w": 3,
-  "h": 2
+  "w": 2,
+  "h": 3
  },
  "stable": {
   "anchorX": 217.9,
   "anchorY": 425.4,
   "footW": 381.1,
-  "w": 3,
-  "h": 2
+  "w": 2,
+  "h": 3
  },
  "workshop": {
   "anchorX": 256.0,

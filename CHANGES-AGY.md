@@ -1,111 +1,103 @@
-# CHANGES-AGY.md — Vicus Bellum
+# CHANGES-AGY.md — Vicus Bellum (kolo 2)
 
-Souhrn provedených změn podle zadání `AGY_BRIEF.md`. Architektura zůstala zachována (jeden `index.html` + `assets/`, žádný build krok, žádné externí knihovny, české texty a historický ráz bez rohatých přileb). Nic nebylo commitováno ani pushováno.
+Souhrn všech změn provedených podle zadání [AGY_BRIEF.md](file:///home/hatch/workspace/vicus-bellum-agy/AGY_BRIEF.md). Architektura zůstala zachována (jeden `index.html` + `assets/`, žádný build krok, české texty). **Nic nebylo commitováno ani pushováno.**
 
 ---
 
 ## 1. Co se změnilo a proč
 
-- **Terén: řeka s římským kamenným mostem a dvěma brody** — mapa má nyní jasné taktické hrdlo. Řeka teče napříč mapou a překonat ji lze po hlavním římském kamenném mostě uprostřed (`x=24..28, y=22..28`) nebo po severním (`x=11..13, y=10..16`) a jižním (`x=37..39, y=35..41`) brodu. Voda blokuje pohyb i stavbu, mosty a brody blokují stavbu, ale jsou průchozí. Silnice nyní vede od římské radnice přes hlavní most až k barbarské bráně.
-- **Spolehlivý pathfinding a kolize** — původní A* s lineárním hledáním v otevřeném seznamu byl nahrazen binární haldou s oktilovou heuristikou a korektní relaxací `gScore`. Cesta k budovám nyní cílí na **celý obvod půdorysu** (`w × h`), ne jen na sousedství středu. Přibyla detekce zaseknutí, periodický repath pro pohybující se cíle a `breach AI`, která při útoku na opevněný tábor/základnu prorazí hradbu místo zaseknutí v `idle`.
-- **Opevnění v pozdní době** — od doby `MVNICIPIVM` lze stavět **kamennou hradbu** (`stoneWall`) a **kamennou bránu** (`stoneGate`). Brány propouštějí vlastní jednotky a blokují nepřítele; obě hradby těží z technologie Kamenné zdivo (+40 % HP).
-- **Ekonomika, opravy a fronta výroby** — vesničané opravují poškozené budovy, po dostavění pole začnou automaticky farmařit, pole je průchozí pro jednotky a z fronty výroby lze zrušit poslední jednotku s 100% vrácením surovin i populace.
-- **Vylepšená AI a tempo vln** — cílení zohledňuje bonusy proti třídám a beranidla prioritně ničí budovy. Augur léčí i během `attack-move` a reaguje na přímý rozkaz léčení. Poškození jednotky/budovy spouští odvetu, útěk zraněných vesničanů a upozornění hráči (toast + blikající ping na minimapě). Barbarské stany pomalu doplňují stráže tábora a jejich zničení oslabuje budoucí vlny.
-- **Ovládání, QoL a zpětná vazba** — `refreshPanel()` nepřestavuje DOM tlačítek, pokud se nezměnila signatura stavu (konec „sežraných“ kliknutí a ztráty scrollu). Přibyly důvody zamčení/neaktivity tlačítek, ukazatel postupu výroby/postupu doby, tlačítko zrušení výroby, skupiny `1–4` (`Ctrl+1–4`), `V`/`.` (volní vesničané), `S` (stop), `M` (zvuk), `+`/`-` (rychlost), plynulý posun šipkami, `Shift+klik`, dvojklik pro výběr stejného typu, chytrý box select (při smíšeném výběru upřednostní vojáky) a vylepšená minimapa (přepínatelná na mobilu, s přesným 4úhelníkem výřezu kamery, tažením i pravým kliknutím).
-- **Vizuál a zvuk** — animovaná hladina řeky a zimní led, kamenný most s parapety, brody, pole v podkladové vrstvě (nekrájí farmáře), procedurální kamenné hradby a brány, týmové kruhy, aury hrdinů, čárkovaný dosah věží a čára ke shromaždišti, značky rozkazů a zásahů balisty, oheň na poškozených budovách, parabolické projektily (šíp / kámen / šipka balisty), křížky léčení, zimní sněžení a přepracované Web Audio zvuky s přepínačem ztlumení (`🔊/🔇`).
+### 1.1 Výběr budov a sjednocení půdorysu (`w × h`) + `hitTest` střechy
+- **Příčina:** v `tools/blender_buildings.py` stojí orto kamera na `(+0.612, +0.612, +0.5)`, takže osa Blender `+X` se promítá doleva-dolů (herní `+Y`, tedy `h`) a `+Y` doprava-dolů (herní `+X`, tedy `w`). Budovy `barracks`, `range` a `stable` byly vymodelované jako `2.7` podél Blender `X` a `1.8` podél Blender `Y` (`anchorX = 217.9` z `footW = 381.1`, tj. přesně `40 % = 2/(2+3)`), ale v `index.html`, `manifest.json` i `BUILDERS` měly prohozené `w: 3, h: 2`. Proto výběrový kosočtverec, kolize i klikání pokrývaly jen část budovy.
+- **Řešení:**
+  - `BUILDINGS`, `SPRITE_MANIFEST` ([index.html](file:///home/hatch/workspace/vicus-bellum-agy/index.html)), [manifest.json](file:///home/hatch/workspace/vicus-bellum-agy/assets/buildings/manifest.json) i `BUILDERS` v [blender_buildings.py](file:///home/hatch/workspace/vicus-bellum-agy/tools/blender_buildings.py) sjednoceny pro `barracks`, `range` a `stable` na **`w: 2, h: 3`** (zbylých 12 budov je čtvercových `1×1`, `2×2`, `3×3` a sedělo už předtím).
+  - V `tools/blender_buildings.py` opraven výpočet rohů projekce na `Vector((sx * h/2, sy * w/2, 0))` a `south = Vector((h/2, w/2, 0))`, aby případné budoucí přerenderování orientaci zachovalo.
+  - Přidána tabulka vizuálních výšek `BUILDING_HIT_H` a funkce `pointInBuilding(wx, wy, b)` (izometrický paprsek vzhůru přes `t ∈ [0, hh]`, posun `(-t, -t)`), takže kliknutí funguje na **celý půdorys, stěny i střechu nad půdorysem**.
+  - `pickBuildingAt()` řadí překrývající se ne-polní budovy sestupně podle hloubky `x + w/2 + y + h/2` (střecha přední budovy má přednost před zadní budovou); pole (`farm`) se kontrolují jako poslední.
+
+### 1.2 Skutečný římský kamenný obloukový most
+- **Příčina:** řeka v místě mostu byla jen dlážděný pás dlaždic bez konstrukce, výšky nebo zábradlí.
+- **Řešení:**
+  - V `genRiver()` je řeka uprostřed mapy plynule svedena do rovného 3dlaždicového koryta (`46 <= x+y <= 56, 0 <= x-y <= 2`), přes které vede kamenný most (`49 <= x+y <= 52, -1 <= x-y <= 3`, `terrain === 3`). Cesta (`isPath`) plynule navazuje na oba nájezdy. Oba brody zůstaly zachované.
+  - Přidán geometrický objekt `BRIDGE` a funkce `bridgeDeckUp(u)` / `bridgeLift(x, y)`: most má nájezdy na obou březích (`uRampL = -2.1`, `uRampR = 4.1`), základní výšku vozovky **`16 px`** a mírné vyklenutí nad řekou až na vrchol **`20 px`**.
+  - Pod mostem se dál kreslí animovaná tekoucí řeka (v zimě ledový nádech).
+  - `drawRomanBridgeDeck()` procedurálně kreslí stíny na hladině, **dva půlkruhové římské oblouky** s tmavou klenbou, radiální klenáky (voussoirs) s výrazným vrcholovým klenákem (keystone), kvádrové spáry, **středový pilíř s vlnolamem (cutwater)** a bílou pěnou u hladiny, pobřežní opěry, nájezdy i dlážděnou vozovku s obrubníky.
+  - `drawRomanBridgeParapet()` kreslí **dva hloubkově řazené parapety** (`BRIDGE.deckS0 = 49.3` a `BRIDGE.deckS1 = 53.3`) včetně 5 kamenných sloupků a římské plakety uprostřed. Jednotky na mostě se tak přirozeně řadí **před zadním parapetem a za předním parapetem**.
+  - `bridgeLift()` je aplikován v `drawUnit()`, `drawAnimal()`, `drawNode()` (ovce), `orderMarkers` i v `hitTest()` jednotek stojících na mostě.
+
+### 1.3 Boj více jednotek na jeden cíl (obklíčení + střelci)
+- **Příčina:**
+  1. `fightTarget()` volal `findPath(..., adjacent=true)` i na jednotky; jakmile útočník vstoupil na sousední dlaždici (`dist = 1.0..1.414 > melee range 0.85`), A* vrátil `[]` a jednotka zamrzla mimo dosah.
+  2. Všichni útočníci mířili na stejný střed cíle a separace je navzájem vytlačovala.
+  3. Idle `aggro` bylo pevně `5`, tedy kratší než dostřel lučištníka (`5.5`) a balisty (`7.0`).
+- **Řešení:**
+  - Přidán stav `u.combatTarget` a funkce `getMeleeSlot(u, t)` rozmisťující útočníky na blízko kolem cíle do slotů (pro jednotky nejprve **vnitřní prstenec `r = 0.76`** po 8 směrech; vnější prstenec `r = 1.28` až pokud je víc útočníků než volných vnitřních slotů; pro budovy sloty po celém obvodu s odstupem `0.45`). Sloty filtrují vodu i neprůchozí budovy a deterministicky se přiřazují nejbližším útočníkům.
+  - `fightTarget()` odděluje střelce (`d.range > 1.6`, útočí nezávisle ze svého dostřelu bez souboje o melee sloty) a bojovníky na blízko (`effRange = d.range + (jednotka ? 0.22 : 0.15)`), kteří pro závěrečné přiblížení (`<= 2.2`) používají přímé `steerMove()` místo `adjacent=true` A*.
+  - Opraveno `aggro = Math.max(d.range + 1.0, ...)`.
+  - Související oprava nalezená testy: v `followPath()` po `moveTo()` vracejícím prázdnou cestu (už sousední dlaždice) se pro ne-pohybové rozkazy (`gather`, `farm`, `return`, `build`, `repair`, `heal`) nově zavolá `steerMove()`, takže vesničané už nikdy nezamrznou těsně mimo dosah těžby.
+
+### 1.4 Lokální vyhýbání, průchod úzkými místy a detekce zaseknutí
+- Přidán steering `steerMove(u, gx, gy, dt)` s:
+  - radiální separací od blízkých jednotek (`r < 0.72`),
+  - **směrovým pravostranným obcházením** vpředu (`r < 1.35`, `ahead > 0.1`): protijedoucí jednotky uhýbají po své pravé ruce a na mostě/v bráně se hladce míjejí; stojící překážku jednotka obchází po volnější straně mimo vodu; nečinný spojenec mírně uhne ze cesty,
+  - klouzáním podél překážek a zkoušením otočených úhlů (`0°, ±45°, ±90°`) i osových složek.
+- V `followPath()` přidán **lookahead** pro plynulé projíždění zatáček a mostu, **usazení skupiny u obsazeného cíle** (`arriveR` podle počtu spojenců u cíle, takže se 10 jednotek rozprostře a nezasekne navždy) a **detekce zaseknutí podle čistého posunu** za `0,6 s`: po `1,2 s` bez postupu jednotka provede úkrok stranou (`sidestepT = 0.6`) a repath s měkkou penalizací obsazených dlaždic (`avoidUnits: true`, cena `+4` v `findPath()`).
+- V párové separaci v `step()` deterministické roztržení přesného překryvu a kontrola `!isWater()` před posunem. V `commandSelected()` čistší formace s rozestupem `0.85` a `nudgeToLand()`.
+
+### 1.5 Směrové sprity (8 směrů přes 5snímkové Blender pruhy) + fallback
+- Upraven [tools/blender_sprites.py](file:///home/hatch/workspace/vicus-bellum-agy/tools/blender_sprites.py):
+  - Renderuje **5 unikátních izometrických směrů** (`45°, 90°, 135°, 180°, 225°` = **S, SE, E, NE, N**) do jednoho horizontálního PNG pruhu `5:1` (`NW, W, SW` se zrcadlí v `canvasu` z `NE, E, SE` — stejné názvy souborů, nula HTTP requestů navíc).
+  - Opraveny dva drobné modely: helma nyní sleduje náklon hlavy `hx` v útočné póze; střecha beranidla (`ram`, `barbRam`) má správný tvar áčka (`-sgn * 38°`); kamera míří přesně na `(0, 0, target_z)` u všech entit včetně jízdy.
+  - Kvantizace přes PIL (`FASTOCTREE`, `96` barev, bez ditheringu, `optimize=True`, zachovaná alfa průhlednost).
+  - Přerenderovány všechny **19 jednotky + 3 zvířata** (`77` PNG pruhů = `385` snímků; Cycles CPU, `24` samples, denoising vypnutý, 4 paralelní shardy; statická příroda ponechána beze změny).
+- V `index.html`:
+  - Přidány funkce `vecToDir8(dx, dy)`, `DIR_MAP` a `faceToward(e, dx, dy)` — jednotky i zvířata aktualizují směr při pohybu, těžbě, stavbě, opravě, léčení i boji a **při stání drží poslední směr**.
+  - `drawSpriteDir()` pozná 5snímkový pruh a vykreslí správný sloupec se zrcadlením a přesnými Blender kotvami `(0, 0, 0)`.
+  - Procedurální fallback v `drawUnit()` a `drawNode()` (ovce) rozlišuje čelní, boční a zadní pohled (záda/plášť/hlava, orientace štítu, zbraně, koně, beranidla a balisty).
 
 ---
 
-## 2. Seznam opravených bugů
+## 2. Čísla
 
-1. **Rozbité klikání a inspektor surovin (`hit.kind === 'node'`)** — uzly surovin nemají `kind === 'node'`, nýbrž `'tree' | 'stone' | 'gold' | 'berry' | 'sheep'`. Zaveden helper `isNode(e)` a opraveny `commandSelected()` i `refreshPanel()`.
-2. **A* k 3×3 budovám (`tc`, `workshop`, `chiefHall`)** — režim `adjacent` bral jen 8 sousedů buňky středu, což u 3×3 budov leželo uvnitř samotné budovy a selhávalo. Opraveno předáním objektu budovy a generováním cílů kolem celého obvodu `w × h`.
-3. **Neshoda náhledu stavby (ghost) a `placeBuilding()`** — preview počítalo pozici jinak než skutečné položení. Sjednoceno přes `placementOrigin()` a `canPlaceAt()`.
-4. **„Praní“ surovin v batohu** — přepnutí vesničana s např. 8 dřeva na zlato umožnilo odevzdat vše jako zlato. Nyní změna typu suroviny v `orderGather()` / `orderFarm()` vynuluje neodevzdáný náklad jiné suroviny.
-5. **Vyčerpaný uzel surovin** — po vytěžení uzlu (`node.amt <= 0`) byl uzel odstraněn z pole dřív, než `byId()` dokázalo zjistit jeho typ, takže vesničan nedokázal přejít na sousední strom/kámen. Ukládá se `u.gatherKind` a `u.gatherPos` a vyhledává se nejbližší uzel stejné suroviny v okruhu 12 polí.
-6. **Chybějící ovce v `autoGather()`** — `Object.keys(NODE_RES).find(...)` vracel pouze první druh jídla (`berry`), takže ovce nebyly automaticky těženy. Nyní filtruje všechny uzly splňující `NODE_RES[n.kind] === res`.
-7. **Nedostavěné pole při pravém kliku** — větev pro `farm` běžela dřív než kontrola `hit.built < 1`, takže vesničan místo stavby poslal farmu ignorovat nebo stát. Pořadí opraveno a po dostavění pole vesničan rovnou začne farmařit.
-8. **Blokovaná pole** — pole bránilo jednotkám v průchodu i spawnu. V pathfindingu i kolizi jsou pole nyní průchozí (blokují jen umísťování dalších staveb).
-9. **Zaseknutí útočníků před hradbami** — `attackMove` neměl `breach` větev a bez volné cesty spadal do `idle`. Nyní se počítá alternativní cesta přes nepřátelské hradby s vysokou cenou a jednotka na hradbu před sebou skutečně útočí (prioritně před pronásledováním vzdálenějších cílů uvnitř).
-10. **Zaseknuté jednotky / neexistující voda v kolizi** — přidáno `resolveWaterAndBounds()`, kontrola zaseknutí s repathem a bezpečný `findSpawnPos()` kolem budov (místo pevného offsetu `tc.y + 4`, který mohl spadnout do zdi nebo vody).
-11. **404 požadavky na neexistující sprity jednotek** — preload načítal `_gather.png` pro všechny jednotky a `_walk1`/`_walk2` i pro obléhací stroje. Opraveno podle skutečné sady souborů v `assets/units/` (ověřeno: 0 chybějících assetů).
-12. **Útočná animace se spouštěla jen u přímého `attack`** — zavedeno `u.attackAnimT = 0.38` nastavované ve `fightTarget()` pro všechny režimy boje.
-13. **Historická nepřesnost (rohaté přilby)** — v procedurálním fallbacku odstraněny rohy u `berserk` a `chief`; nahrazeny vlčí kápí a bronzovou keltskou přilbou s kožešinovým pláštěm.
-14. **Přepisování DOM tlačítek v `refreshPanel()`** — periodické překreslení každých 1,2 s ničilo kliknutí na tlačítka a resetovalo scroll. Opraveno signaturou stavu tlačítek (`lastActionSig`) a zachováním `scrollTop`.
-15. **Nevyčištěný stav při restartu / opakování hry** — `newGame()` nyní resetuje `lastActionSig`, `idleCycleIdx`, `dragBox` a čistí skupiny `controlGroups[1..4]`.
-16. **O(N) vyhledávání `byId()`** — nahrazeno `G.byIdMap` (`Map`) udržovanou při vytváření a úklidu entit.
-17. **Dotykový stav po `pointercancel` a `dragBox` při stavbě** — `wasPinch`/`gestureMoved` se nyní korektně resetují i při zrušení dotyku; během režimu stavby se nespouští box select a pravé tlačítko stavbu zruší.
-18. **Zásilka `cavalry` / kontrola populace v `takeShipment()`** — původní kód vždy kontroloval pevnou hodnotu `+4` místo skutečné populace zásilky. Opraveno přes vlastnost `pop` a `age` u každé zásilky.
-19. **Attack-move u blízké nepřátelské budovy** — při dosažení cíle se jednotka občas zbytečně vracela k budově 7 polí daleko. Přidána podmínka `dist(u, u.attackMove) > 1.5`.
-
----
-
-## 3. Balance změny (před → po)
-
-### Jednotky
-| Jednotka | Změna |
+| Metrika | Hodnota |
 |---|---|
-| `legionary` (Legionář) | Přidán `bonus: {spear: 1.4}` (odpovídá popisu „silný proti kopiníkům“) |
-| `gaul` (Galský válečník) | Přidán `bonus: {spear: 1.3}` |
-| `archer` (Římský lučištník) | `dmg: 8 → 10`, `rate: 1.5 → 1.4`, `range: 5.2 → 5.5` (jasný posun oproti prakovníkovi) |
-| `barbArcher` (Barbarský lučištník) | `dmg: 7 → 8`, `rate: 1.5 → 1.45`, `range: 5.0 → 5.2` |
-| `cavalry` & `barbCavalry` | K bonusům přidán `siege: 1.5` (efektivní proti obléhacím strojům) |
-| `axeman` (Sekerník) | K bonusům přidán `infantry: 1.2` |
-| `ram` & `barbRam` (Beranidlo) | `armor: 4 → 5` |
-| `ballista` (Balista) | `dmg: 20 → 24`, `splash: 1.3 → 1.5` |
-
-### Budovy a zásilky z Říma
-| Položka | Změna |
-|---|---|
-| `stoneWall` (nová, doba `MVNICIPIVM`) | `hp: 1100`, cena `16` kamene |
-| `stoneGate` (nová, doba `MVNICIPIVM`) | `hp: 1200`, cena `40` kamene, průchozí pro hráče |
-| Zásilka `supplies` | `+350/+250/+150 → +300/+220/+120` (obilí/dřevo/zlato) |
-| Zásilka `cavalry` (nová, doba `MVNICIPIVM`) | 3 jezdci (`pop: 6`) |
-| XP za zničení barbarského stanu | `25 → 30` (motivace k nájezdům na stany) |
-
-### Vlny, tábor a auto těžba
-| Parametr | Před | Po |
-|---|---|---|
-| První vlna (`nextWave`) | `270 s` (4:30) | `245 s` (4:05) |
-| Interval dalších vln | `max(120, 195 - w*8)` | `max(95, 165 - w*10)` |
-| Složení vlny 1 | 2× gaul (2) | 3× gaul, 1× barbSlinger (4) |
-| Složení vlny 2 | 3× gaul, 1× spear, 1× archer (5) | 3× gaul, 2× spear, 2× archer (7) |
-| Složení vlny 3 | 4× gaul, 1× spear, 2× archer, 1× axeman, 2× slinger (10) | 3× gaul, 2× spear, 2× axeman, 2× archer, 1× cavalry (10) |
-| Složení vlny 4 | +1 cavalry, bez ram | 4× gaul, 2× spear, 2× axeman, 3× archer, 2× cavalry, 1× ram (14) |
-| Složení vlny 5+ | lineární škálování | škálování s `berserk` a `barbRam`, limit 26 bojovníků |
-| Vliv zničených stanů na vlny | žádný | každý zničený stan sníží sílu dalších vln o 8 % (min. 55 %, min. 4 jednotky) |
-| Doplňování stráží tábora | žádné | ze stanů každých `70 s`, max. 9 stráží (pokud stan není v obležení) |
-| Váhy `autoGather` (věk 0) | `{food:1, wood:1.15, stone:0.55, gold:0.7}`, faktor `220` | `{food:1.6, wood:1.2, gold:0.4, stone:0.35}`, faktor `160` (věk 1+: `{food:1.25, wood:1.15, gold:0.85, stone:0.55}`) |
+| Celková velikost `assets/` | **1,5 MB** (před: `952 KB`, strop: `~3 MB`) |
+| 77 směrových PNG pruhů (385 framů) | **1,02 MB** (`1 069 553` B) |
+| Počet PNG souborů v `assets/` | **98** (71 jednotkových pruhů + 6 zvířecích pruhů + 15 budov + 6 statické přírody) |
+| Rozlišení směrových pruhů | pěšáci a zvířata `960×192` (`192×192`/směr), jízda a obléhací stroje `1280×256` (`256×256`/směr) |
+| Přesné kotvy `anchorY` (Blender `(0,0,0)`) | pěšáci `0.7938` (`0.794`), jízda `0.7457` (`0.746`), obléhací stroje `0.7008` (`0.701`), ovce `0.7434` (`0.743`), jelen `0.7649` (`0.765`), kanec `0.6998` (`0.700`) |
+| Výška římského mostu (`bridgeLift`) | `0 px` mimo most → **`20 px`** nad vrcholem oblouků |
+| Test více útočníků (9 s vs. cíl 2000 HP) | 3 legionáři + 2 lučištníci: **`283` HP škody** vs. 1 legionář: **`63` HP** (**4,5×**, všichni 3 melee v kontaktu, projektily létají) |
+| Audit PNG (77 pruhů) | `0` špatných rozměrů, `0` rozbité průhlednosti v rohu, `0` dočasných `.tmp*` souborů |
+| Balance: nebráněná kolonie | prohra v čase `t=438s` (vlna 2) |
+| Balance: armáda `MVNICIPIVM` | výhra v čase `t=59s` |
+| Dlouhá simulace | `t=391s`, žádná `NaN`, `doba OPPIDVM, vlna 2, zabito 8, ztráty 14` |
+| Testy `node test.js` | **75 PASS / 0 FAILURES** (`RESULT: ALL PASS`, exit code `0`, včetně DOM smoke testu) |
 
 ---
 
-## 4. Co jsem vědomě neudělal a proč
+## 3. Nové testy v `test.js`
 
-- **Nové 3D Blender sprity** — Blender v prostředí není, jak uvádí `AGY_BRIEF.md`. Kamenné hradby a brány i řeka/mosty jsou řešeny čistě procedurálním dokreslením v canvasu 2D.
-- **Vlastní ekonomika nepřítele** — příliš velký zásah do architektury a riziko regresí oproti stávajícímu modelu (tábor + doplňování stráží + vlny).
-- **Multiplayer a ukládání rozehrané bitvy** — mimo bezpečný rozsah jedno-souborového prototypu a zadání.
-- **Přepis celého UI do frameworku / build kroku** — porušilo by pravidlo zachovat jeden `index.html` bez externích knihoven.
+- `SPRITE_MANIFEST rozměry w×h odpovídají BUILDINGS`
+- `kasárna a střelnice mají půdorys 2×3` (+ kontrola `stable`)
+- `hitTest` pro všechny 4 rohy i střed kasáren a střelnice
+- `hitTest` pro střechu nad půdorysem kasáren a střelnice
+- `hitTest` mimo budovu vrací `null`
+- `při překryvu střechy vyhrává přední budova`
+- `bridgeLift` je `0` mimo most, roste na nájezdu a vrcholí nad oblouky (`20 px`)
+- `jednotka na mostě se hloubkově řadí mezi oba parapety`
+- `3 legionáři + 2 lučištníci obklíčí cíl a působí >2,5× více škody (283 vs 63)`
+- `dvě protisměrné skupiny přes most se minou a dorazí` (žádná nevstoupí do vody)
+- `10 jednotek na jeden bod se rozprostře a nezasekne`
+- `vecToDir8` mapuje všech 8 směrů světa (`0..7`)
+- `jednotka mění směr při pohybu, drží ho při stání a otáčí se k cíli útoku`
+- `všech 77 směrových PNG má formát 5:1 pruhu`
+
+Navíc ověřeno mock `canvas` testem v Node, že `draw()` (včetně mostu, parapetů a všech 8 směrů procedurálního fallbacku v různých ročních obdobích) běží bez jediné chyby (`153 874` canvas volání).
 
 ---
 
-## 5. Výsledky testů
+## 4. Co vědomě ne / drobná známá omezení
 
-Spuštěno `node test.js` (obsahuje všech 23 původních testů + 33 nových kontrol = **56 testů celkem**):
-
-- **Výsledek:** `RESULT: ALL PASS` (exit code `0`, 0 selhání)
-- **Kontrola assetů:** `Missing assets: 0 []`
-- **Dlouhá simulace:** žádné `NaN`, hra běží hladce (`t=415s, jednotek 19, doba OPPIDVM, vlna 2`)
-- **Ověření balance:**
-  - Nebráněná/pasivní kolonie prohraje v čase `t=455s` (vlna 2) — prohra je reálná.
-  - Připravená římská armáda doby `MVNICIPIVM` (10 legionářů, 6 lučištníků, 2 beranidla, 2 augurové + technologie) prorazí tábor a zničí náčelníkovu síň v čase `t=81s` — vítězství je dosažitelné.
-- **Nově pokryté scénáře v `test.js`:**
-  - řeka, kamenný most a oba brody (zákaz stavby na vodě/mostě, průchodnost bez vstupu do vody),
-  - A* k 3×3 radnici a útok legionáře na 3×3 náčelníkovu síň,
-  - `isNode`, `commandSelected` na strom, zákaz praní surovin, přechod z vyčerpaného stromu, ovce v `autoGather`,
-  - stavba nedostavěného pole → automatické farmaření → odevzdávání úrody, průchoznost pole,
-  - oprava poškozené budovy,
-  - zrušení fronty výroby (`cancelQueue`) s vrácením surovin i populace,
-  - kamenné hradby a brány v době `MVNICIPIVM` + bonus z kamenného zdiva,
-  - `breach AI` prorážející kompletně uzavřenou hradbu,
-  - augur léčící v `idle` i při `attack-move`,
-  - protisystém (legionář > kopiník, kopiník > jízda, prakovník > lučištník) a priorita beranidla na budovy.
+- **9 pruhů s dotykem špičky na horním okraji (`y = 0`):** audit našel, že v extrémní poloze nápřahu nad hlavou (`attack`) se u 8 jednotek (`archer_attack`, `augur_attack`, `barbArcher_attack`, `barbCavalry_attack`, `cavalry_attack`, `chief_attack`, `germanSpear_attack`, `spearman_attack`) a u `deer_idle` (směr 4, špička parohu `alpha=89`) dotýká špička zbraně/parohu horního okraje framu (`y=0`; na všech ostatních stranách i u všech `walk1`/`walk2`/`gather`/zbylých `idle` je nula dotyků). Nechávám bez dalšího 6minutového přerenderu celého setu, aby zůstaly stejné kotvy `anchorY` a velikosti.
+- **Statická příroda a budovy** (`tree_*`, `berries`, `stone`, `gold`, 15 budov) nebyly přerenderovány, protože nebyly potřeba (u budov stačilo opravit orientaci půdorysu `w×h` a `hitTest`).
+- **Žádný build krok, žádné externí knihovny, nic necommitováno ani nepushováno.**

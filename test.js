@@ -63,6 +63,19 @@ G.xp=120;
 const units0=G.units.length;
 ok('zásilka z Říma přijata',VB.takeShipment('legion')&&G.units.length===units0+4);
 
+/* attack-move pokračuje po boji */
+const am=G.units.find(u=>u.type==='legionary'&&!u.dead);
+const prey=G.units.find(u=>u.type==='barbSlinger'&&!u.dead)||G.units.find(u=>u.side==='enemy'&&!u.dead);
+am.x=24;am.y=24;am.hp=am.maxHp;prey.x=26;prey.y=24;prey.hp=5;prey.guard=null;
+VB.orderMove(am,32,24,true);
+sim(40);
+ok('attack-move po boji pokračuje k cíli',am.x>29);
+
+/* palisáda nedává XP (žádná nekonečná smyčka zásilek) */
+G.res.wood+=500;const xp0=G.xp;
+VB.placeBuilding('wall',20,44);
+ok('palisáda bez XP',G.xp===xp0);
+
 /* vlna a dlouhá simulace bez pádu */
 VB.spawnWave();
 ok('vlna barbarů vyrazila',G.wave>=1&&G.units.some(u=>u.side==='enemy'&&u.order==='attackMove'));

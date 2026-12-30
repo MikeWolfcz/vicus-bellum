@@ -910,13 +910,13 @@ function drawAnimal(a){
   const[sx,sy]=worldToScreen(a.x,a.y),z=G.cam.zoom;
   const name=a.kind==='deer'?(a.graze?'deer_graze':'deer_idle'):'boar';
   const spr=NATURE_SPRITES[name];
-  ctx.fillStyle='#00000033';
-  ctx.beginPath();ctx.ellipse(sx+5*z,sy+2*z,13*z,5*z,0,0,7);ctx.fill();
+  ctx.fillStyle='#00000040';
+  ctx.beginPath();ctx.ellipse(sx+2*z,sy+1*z,14*z,5.5*z,0,0,7);ctx.fill();
   if(!spr)return;
   const w=(a.kind==='deer'?66:56)*z;
   ctx.save();
   if(a.face<0){ctx.translate(sx,0);ctx.scale(-1,1);ctx.translate(-sx,0)}
-  ctx.drawImage(spr,sx-w/2,sy-w*.94,w,w);
+  ctx.drawImage(spr,sx-w/2,sy-w*(a.kind==='deer'?.896:.924),w,w);
   ctx.restore();
 }
 function drawNode(n){
@@ -925,8 +925,8 @@ function drawNode(n){
   const hv=((n.tx*37+n.ty*91)%100)/100;
   ctx.globalAlpha=dim;
   /* stín */
-  ctx.fillStyle='#00000033';
-  ctx.beginPath();ctx.ellipse(sx+7*z,sy+2*z,15*z,5.5*z,0,0,7);ctx.fill();
+  ctx.fillStyle='#00000040';
+  ctx.beginPath();ctx.ellipse(sx+3*z,sy+1*z,16*z,6*z,0,0,7);ctx.fill();
   const sprName=n.kind==='tree'?(hv>.82?'tree_autumn':hv>.55?'tree_pine':'tree_oak')
     :n.kind==='berry'?'berries':n.kind==='sheep'
       ?(n.moving?'sheep_walk':n.graze?'sheep_graze':'sheep_idle'):n.kind;
@@ -937,7 +937,8 @@ function drawNode(n){
     const w=base*z*frac*(n.kind==='tree'?(.9+hv*.25):1);
     ctx.save();
     if(n.kind==='sheep'&&n.face<0){ctx.translate(sx,0);ctx.scale(-1,1);ctx.translate(-sx,0)}
-    ctx.drawImage(spr,sx-w/2,sy-w*.94,w,w);
+    const anchorF=n.kind==='tree'?.83:n.kind==='stone'?.96:n.kind==='gold'?.94:.925;
+    ctx.drawImage(spr,sx-w/2,sy-w*anchorF,w,w);
     ctx.restore();
     ctx.globalAlpha=1;
     return;
@@ -1070,8 +1071,12 @@ function drawBuilding(b,vis){
   if(spr&&man){
     const[southX,southY]=worldToScreen(b.x+b.w,b.y+b.h);
     const scale=((b.w+b.h)*TW/2*z)/man.footW;
-    ctx.fillStyle='#0000002e';
-    ctx.beginPath();ctx.ellipse(sx+10*z,sy+4*z,(b.w+b.h)*15*z,(b.w+b.h)*6*z,0,0,7);ctx.fill();
+    ctx.fillStyle='#00000038';
+    ctx.beginPath();
+    const fp=[[b.x,b.y],[b.x+b.w,b.y],[b.x+b.w,b.y+b.h],[b.x,b.y+b.h]];
+    fp.forEach(([fx,fy],i)=>{const[px,py]=worldToScreen(fx,fy);
+      i?ctx.lineTo(px+7*z,py+3*z):ctx.moveTo(px+7*z,py+3*z)});
+    ctx.closePath();ctx.fill();
     ctx.drawImage(spr,southX-man.anchorX*scale,southY-man.anchorY*scale,512*scale,512*scale);
   }else if(b.type==='farm'){
     const p=(xx,yy)=>worldToScreen(xx,yy);
@@ -1118,7 +1123,7 @@ function drawBuilding(b,vis){
     ctx.beginPath();ctx.moveTo(bx1,by);ctx.lineTo(bx0,top);ctx.stroke();
   }
   ctx.globalAlpha=1;
-  if(G.selected.has(b.id)&&b.rally){
+  if(G.selected.has(b.id)&&b.rally&&Object.values(UNITS).some(u=>u.from===b.type)){
     const[rx,ry]=worldToScreen(b.rally.x,b.rally.y);
     ctx.strokeStyle='#ffd97a';ctx.lineWidth=2;
     ctx.beginPath();ctx.moveTo(rx,ry);ctx.lineTo(rx,ry-26*z);ctx.stroke();
@@ -1150,7 +1155,7 @@ function drawUnit(u){
   const bob=moving?Math.abs(Math.sin(u.anim))*2.5*z:0;
   const big=(d.cls==='hero'?1.35:d.cls==='siege'?1.55:1.18);
   /* stín a výběr */
-  ctx.fillStyle='#00000044';ctx.beginPath();ctx.ellipse(sx,sy,10*z*big,4.5*z*big,0,0,7);ctx.fill();
+  ctx.fillStyle='#0000004d';ctx.beginPath();ctx.ellipse(sx+2*z,sy+1*z,11*z*big,4.5*z*big,0,0,7);ctx.fill();
   if(G.selected.has(u.id)){
     ctx.strokeStyle='#ffd97a';ctx.lineWidth=2;
     ctx.beginPath();ctx.ellipse(sx,sy,13*z*big,6*z*big,0,0,7);ctx.stroke();
@@ -1163,21 +1168,22 @@ function drawUnit(u){
   const uspr=UNIT_SPRITES[u.type+'_'+frame]||UNIT_SPRITES[u.type+'_idle'];
   if(uspr){
     const h=(d.cls==='cavalry'?86:d.cls==='siege'?92:d.cls==='hero'?64:58)*z;
+    const anchorF=d.cls==='cavalry'?.821:d.cls==='siege'?.84:.855;
     ctx.save();
     if(u.face<0){ctx.translate(sx,0);ctx.scale(-1,1);ctx.translate(-sx,0)}
-    ctx.drawImage(uspr,sx-h/2,sy-h*.94,h,h);
+    ctx.drawImage(uspr,sx-h/2,sy-h*anchorF,h,h);
     ctx.restore();
     if(u.carryAmt>0||u.order==='gather'||u.order==='farm'){
       const icon=u.carry?RES_ICON[u.carry]:(u.order==='farm'?'🌾':'⛏️');
       ctx.font=`${13*z}px serif`;ctx.textAlign='center';
-      ctx.fillText(icon,sx,sy-h*.94-2*z);
+      ctx.fillText(icon,sx,sy-h*anchorF-14*z);
       if(u.carryAmt>0){
-        ctx.fillStyle='#000a';ctx.fillRect(sx-11*z,sy-h*.94+1*z,22*z,4*z);
-        ctx.fillStyle='#ffd97a';ctx.fillRect(sx-11*z,sy-h*.94+1*z,22*z*u.carryAmt/10,4*z);
+        ctx.fillStyle='#000a';ctx.fillRect(sx-11*z,sy-h*anchorF-11*z,22*z,4*z);
+        ctx.fillStyle='#ffd97a';ctx.fillRect(sx-11*z,sy-h*anchorF-11*z,22*z*u.carryAmt/10,4*z);
       }
     }
     if(u.hp<u.maxHp){
-      const w=26*z*big,x=sx-w/2,y=sy-h*.94-8*z;
+      const w=26*z*big,x=sx-w/2,y=sy-h*anchorF-20*z;
       ctx.fillStyle='#000a';ctx.fillRect(x,y,w,4*z);
       ctx.fillStyle=u.side==='player'?'#7ed321':'#e74c3c';
       ctx.fillRect(x,y,w*clamp(u.hp/u.maxHp,0,1),4*z);
@@ -1506,7 +1512,9 @@ function refreshPanel(){
     const d=BUILDINGS[first.type];
     info.innerHTML=`<span class="nm">${d.icon} ${d.name}</span><br>HP ${Math.ceil(first.hp)}/${Math.round(first.maxHp)}`+
       (first.built<1?` · stavba ${Math.floor(first.built*100)} %`:'')+
-      (first.queue.length?` · fronta ${first.queue.length}`:'')+`<br>${d.desc||''}`;
+      (first.queue.length?` · fronta ${first.queue.length}`:'')+`<br>${d.desc||''}`+
+      (Object.values(UNITS).some(u=>u.from===first.type)
+        ?'<br>🚩 Shromaždiště: pravé tlačítko (na mobilu klepnutí) na mapu.':'');
   }
   /* akce podle výběru */
   const worker=sel.find(e=>e.kind==='unit'&&e.side==='player'&&UNITS[e.type].cls==='worker');
@@ -1710,7 +1718,9 @@ function initUI(){
     const isCommand=e.pointerType==='mouse'&&e.button===2;
     const selBuilding=[...G.selected].map(byId).find(en=>en&&en.kind==='building'&&en.side==='player');
     const selUnits=[...G.selected].some(id=>{const u=byId(id);return u&&u.kind==='unit'&&u.side==='player'});
-    if(selBuilding&&!selUnits&&(!hit||hit.id!==selBuilding.id)){
+    const PRODUCERS=new Set(Object.values(UNITS).map(u=>u.from).filter(Boolean));
+    const rallyTap=isCommand||(e.pointerType!=='mouse'&&!hit);
+    if(selBuilding&&!selUnits&&PRODUCERS.has(selBuilding.type)&&rallyTap){
       selBuilding.rally={x:w.x,y:w.y};
       toast('🚩 Shromaždiště nastaveno — nové jednotky půjdou sem.');
       sfx('order');downPos=null;return;

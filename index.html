@@ -516,7 +516,7 @@ function step(dt){
       if(d>.15){n.x+=dx/d*.45*dt;n.y+=dy/d*.45*dt;n.face=dx>=0?1:-1;n.moving=true}
       else n.moving=false;
     }else n.moving=false;
-    resolveBuildingCollision(n,.34,null,null);
+    resolveBuildingCollision(n,.48,null,null);
     n.tx=Math.floor(n.x);n.ty=Math.floor(n.y);
   }
   for(const a of G.animals||[]){
@@ -528,7 +528,7 @@ function step(dt){
       if(d>.2){a.x+=dx/d*.8*dt;a.y+=dy/d*.8*dt;a.face=dx>=0?1:-1;a.moving=true}
       else a.moving=false;
     }else a.moving=false;
-    resolveBuildingCollision(a,.36,null,null);
+    resolveBuildingCollision(a,.50,null,null);
   }
   /* výroba a postup doby */
   for(const b of G.buildings){
@@ -574,7 +574,7 @@ function step(dt){
   }
   for(const u of G.units){
     if(u.dead)continue;
-    resolveBuildingCollision(u,.30,u.side,u.order==='farm'?u.buildId:null);
+    resolveBuildingCollision(u,.44,u.side,u.order==='farm'?u.buildId:null);
   }
   /* projektily */
   for(const p of G.projectiles){
@@ -869,7 +869,7 @@ function draw(){
   for(const a of G.animals||[])if(tileVisible(a.x,a.y))drawables.push({d:a.x+a.y,f:()=>drawAnimal(a)});
   for(const b of G.buildings){
     const vis=tileVisible(b.x+b.w/2,b.y+b.h/2),ex=tileExplored(b.x+b.w/2,b.y+b.h/2);
-    if(b.side==='player'||vis||ex)drawables.push({d:b.x+b.y+b.w+b.h,f:()=>drawBuilding(b,vis)});
+    if(b.side==='player'||vis||ex)drawables.push({d:b.x+b.w/2+b.y+b.h/2,f:()=>drawBuilding(b,vis)});
   }
   for(const u of G.units){
     if(u.side==='enemy'&&!tileVisible(u.x,u.y))continue;

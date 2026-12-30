@@ -48,6 +48,7 @@ Modely jde přegenerovat:
 
 ```bash
 blender -b --python tools/blender_buildings.py
+blender -b --python tools/blender_sprites.py  # příroda, zvířata, jednotky
 ```
 
 Herní logika jde testovat headless:

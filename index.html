@@ -145,9 +145,21 @@ const SHIPMENTS=[
 ];
 const RES_ICON={food:'🌾',wood:'🪵',stone:'🪨',gold:'🪙'};
 /* Blender sprity budov (tools/blender_buildings.py); bez nich se kreslí procedurálně */
-const SPRITE_MANIFEST={"tc":{"anchorX":256.0,"anchorY":469.4,"footW":397.1,"w":3,"h":3},"house":{"anchorX":256.0,"anchorY":447.3,"footW":359.3,"w":2,"h":2},"tower":{"anchorX":256.0,"anchorY":410.1,"footW":122.4,"w":1,"h":1},"storehouse":{"anchorX":256.0,"anchorY":437.8,"footW":359.3,"w":2,"h":2},"farm":{"anchorX":256.0,"anchorY":366.2,"footW":359.3,"w":2,"h":2},"barracks":{"anchorX":217.9,"anchorY":435.6,"footW":381.1,"w":3,"h":2},"range":{"anchorX":217.9,"anchorY":429.7,"footW":381.1,"w":3,"h":2},"stable":{"anchorX":217.9,"anchorY":425.4,"footW":381.1,"w":3,"h":2},"workshop":{"anchorX":256.0,"anchorY":438.6,"footW":397.1,"w":3,"h":3},"temple":{"anchorX":256.0,"anchorY":454.5,"footW":359.3,"w":2,"h":2},"wall":{"anchorX":256.0,"anchorY":412.9,"footW":279.6,"w":1,"h":1},"gate":{"anchorX":256.0,"anchorY":417.1,"footW":222.7,"w":1,"h":1},"chiefHall":{"anchorX":256.0,"anchorY":476.5,"footW":394.7,"w":3,"h":3},"tent":{"anchorX":256.0,"anchorY":415.0,"footW":359.3,"w":2,"h":2},"barbTower":{"anchorX":256.0,"anchorY":410.5,"footW":129.4,"w":1,"h":1}};
+const SPRITE_MANIFEST={"tc":{"anchorX":256.0,"anchorY":469.4,"footW":397.1,"w":3,"h":3},"house":{"anchorX":256.0,"anchorY":447.3,"footW":359.3,"w":2,"h":2},"tower":{"anchorX":256.0,"anchorY":410.1,"footW":122.4,"w":1,"h":1},"storehouse":{"anchorX":256.0,"anchorY":437.8,"footW":359.3,"w":2,"h":2},"farm":{"anchorX":256.0,"anchorY":366.2,"footW":359.3,"w":2,"h":2},"barracks":{"anchorX":217.9,"anchorY":435.6,"footW":381.1,"w":3,"h":2},"range":{"anchorX":217.9,"anchorY":429.7,"footW":381.1,"w":3,"h":2},"stable":{"anchorX":217.9,"anchorY":425.4,"footW":381.1,"w":3,"h":2},"workshop":{"anchorX":256.0,"anchorY":438.6,"footW":397.1,"w":3,"h":3},"temple":{"anchorX":256.0,"anchorY":454.5,"footW":359.3,"w":2,"h":2},"wall":{"anchorX":256.0,"anchorY":412.9,"footW":279.6,"w":1,"h":1},"gate":{"anchorX":256.0,"anchorY":417.1,"footW":222.7,"w":1,"h":1},"chiefHall":{"anchorX":256.0,"anchorY":470.0,"footW":397.1,"w":3,"h":3},"tent":{"anchorX":256.0,"anchorY":448.9,"footW":359.3,"w":2,"h":2},"barbTower":{"anchorX":256.0,"anchorY":410.0,"footW":121.1,"w":1,"h":1}};
 const SPRITES={};
+const NATURE_SPRITES={},UNIT_SPRITES={};
 if(typeof Image!=='undefined'){
+  for(const n of ['tree_oak','tree_autumn','tree_pine','berries','stone','gold',
+      'sheep_idle','sheep_graze','sheep_walk','deer_idle','deer_graze','boar']){
+    const img=new Image();img.src='assets/nature/'+n+'.png';
+    img.onload=()=>{NATURE_SPRITES[n]=img};
+  }
+  for(const t of Object.keys(UNITS)){
+    for(const f of ['idle','walk1','walk2','attack','gather']){
+      const img=new Image();img.src='assets/units/'+t+'_'+f+'.png';
+      img.onload=()=>{UNIT_SPRITES[t+'_'+f]=img};
+    }
+  }
   for(const type of Object.keys(SPRITE_MANIFEST)){
     const img=new Image();
     img.src='assets/buildings/'+type+'.png';
@@ -199,6 +211,16 @@ function genMap(){
   cluster('berry',16,45,7,220,1);cluster('berry',26,34,6,220,1);cluster('berry',40,20,6,220,1);
   /* čistá zóna kolem startu a tábora */
   G.nodes=G.nodes.filter(n=>!(n.tx>=5&&n.tx<=15&&n.ty>=36&&n.ty<=47)&&!(n.tx>=35&&n.tx<=48&&n.ty>=2&&n.ty<=16));
+  /* ovce: živý zdroj jídla, pasou se a toulají */
+  const sheep=(x,y)=>G.nodes.push({id:nextId++,kind:'sheep',x,y,tx:Math.floor(x),ty:Math.floor(y),
+    amt:120,face:1,wanderT:rng()*4,graze:rng()<.5,homeX:x,homeY:y});
+  for(let i=0;i<7;i++)sheep(12.5+rng()*3,43.5+rng()*3);
+  for(let i=0;i<5;i++)sheep(27.5+rng()*3,29.5+rng()*3);
+  for(let i=0;i<4;i++)sheep(37.5+rng()*3,35.5+rng()*3);
+  /* zvěř jen pro atmosféru */
+  G.animals=[];
+  for(let i=0;i<5;i++)G.animals.push({kind:'deer',x:20+rng()*14,y:16+rng()*18,face:1,wanderT:rng()*5,graze:false,homeX:27,homeY:25});
+  for(let i=0;i<3;i++)G.animals.push({kind:'boar',x:8+rng()*8,y:22+rng()*8,face:1,wanderT:rng()*5,graze:false,homeX:12,homeY:26});
 }
 function addUnit(type,side,x,y){
   const d=UNITS[type];
@@ -462,7 +484,7 @@ function spawnParticles(x,y,color,n){
 }
 
 /* ---------- simulace ---------- */
-const NODE_RES={tree:'wood',stone:'stone',gold:'gold',berry:'food'};
+const NODE_RES={tree:'wood',stone:'stone',gold:'gold',berry:'food',sheep:'food'};
 function seasonInfo(){
   const names=[['🌱','Jaro'],['☀️','Léto'],['🍂','Podzim'],['❄️','Zima']];
   const i=Math.floor(G.t/60)%4;return{icon:names[i][0],name:names[i][1],winter:i===3};
@@ -470,6 +492,28 @@ function seasonInfo(){
 function step(dt){
   if(!G||G.over||G.paused)return;
   G.t+=dt;
+  for(const n of G.nodes){
+    if(n.kind!=='sheep')continue;
+    n.wanderT-=dt;
+    if(n.wanderT<=0){n.wanderT=2.5+rng()*4;n.graze=rng()<.55;
+      n.tx2=n.homeX+(rng()-.5)*5;n.ty2=n.homeY+(rng()-.5)*5}
+    if(!n.graze&&n.tx2!==undefined){
+      const dx=n.tx2-n.x,dy=n.ty2-n.y,d=Math.hypot(dx,dy);
+      if(d>.15){n.x+=dx/d*.45*dt;n.y+=dy/d*.45*dt;n.face=dx>=0?1:-1;n.moving=true}
+      else n.moving=false;
+    }else n.moving=false;
+    n.tx=Math.floor(n.x);n.ty=Math.floor(n.y);
+  }
+  for(const a of G.animals||[]){
+    a.wanderT-=dt;
+    if(a.wanderT<=0){a.wanderT=3+rng()*5;a.graze=rng()<.5;
+      a.tx2=a.homeX+(rng()-.5)*12;a.ty2=a.homeY+(rng()-.5)*12}
+    if(!a.graze&&a.tx2!==undefined){
+      const dx=a.tx2-a.x,dy=a.ty2-a.y,d=Math.hypot(dx,dy);
+      if(d>.2){a.x+=dx/d*.8*dt;a.y+=dy/d*.8*dt;a.face=dx>=0?1:-1;a.moving=true}
+      else a.moving=false;
+    }else a.moving=false;
+  }
   /* výroba a postup doby */
   for(const b of G.buildings){
     if(b.dead)continue;
@@ -802,6 +846,7 @@ function draw(){
   /* entity seřazené podle hloubky */
   const drawables=[];
   for(const n of G.nodes)if(tileExplored(n.x,n.y))drawables.push({d:n.x+n.y,f:()=>drawNode(n)});
+  for(const a of G.animals||[])if(tileVisible(a.x,a.y))drawables.push({d:a.x+a.y,f:()=>drawAnimal(a)});
   for(const b of G.buildings){
     const vis=tileVisible(b.x+b.w/2,b.y+b.h/2),ex=tileExplored(b.x+b.w/2,b.y+b.h/2);
     if(b.side==='player'||vis||ex)drawables.push({d:b.x+b.y+b.w+b.h,f:()=>drawBuilding(b,vis)});
@@ -861,6 +906,19 @@ function draw(){
   }
   if(mini&&mini.offsetParent!==null&&(draw._n=(draw._n||0)+1)%12===0)drawMinimap();
 }
+function drawAnimal(a){
+  const[sx,sy]=worldToScreen(a.x,a.y),z=G.cam.zoom;
+  const name=a.kind==='deer'?(a.graze?'deer_graze':'deer_idle'):'boar';
+  const spr=NATURE_SPRITES[name];
+  ctx.fillStyle='#00000033';
+  ctx.beginPath();ctx.ellipse(sx+5*z,sy+2*z,13*z,5*z,0,0,7);ctx.fill();
+  if(!spr)return;
+  const w=(a.kind==='deer'?66:56)*z;
+  ctx.save();
+  if(a.face<0){ctx.translate(sx,0);ctx.scale(-1,1);ctx.translate(-sx,0)}
+  ctx.drawImage(spr,sx-w/2,sy-w*.94,w,w);
+  ctx.restore();
+}
 function drawNode(n){
   const[sx,sy]=worldToScreen(n.x,n.y),z=G.cam.zoom;
   const dim=tileVisible(n.x,n.y)?1:.55;
@@ -869,6 +927,26 @@ function drawNode(n){
   /* stín */
   ctx.fillStyle='#00000033';
   ctx.beginPath();ctx.ellipse(sx+7*z,sy+2*z,15*z,5.5*z,0,0,7);ctx.fill();
+  const sprName=n.kind==='tree'?(hv>.82?'tree_autumn':hv>.55?'tree_pine':'tree_oak')
+    :n.kind==='berry'?'berries':n.kind==='sheep'
+      ?(n.moving?'sheep_walk':n.graze?'sheep_graze':'sheep_idle'):n.kind;
+  const spr=NATURE_SPRITES[sprName];
+  if(spr){
+    const base=n.kind==='tree'?108:n.kind==='sheep'?54:n.kind==='berry'?52:64;
+    const frac=n.kind==='tree'?(.55+.45*clamp(n.amt/160,0,1)):1;
+    const w=base*z*frac*(n.kind==='tree'?(.9+hv*.25):1);
+    ctx.save();
+    if(n.kind==='sheep'&&n.face<0){ctx.translate(sx,0);ctx.scale(-1,1);ctx.translate(-sx,0)}
+    ctx.drawImage(spr,sx-w/2,sy-w*.94,w,w);
+    ctx.restore();
+    ctx.globalAlpha=1;
+    return;
+  }
+  if(n.kind==='sheep'){
+    ctx.fillStyle='#e8e2d2';ctx.beginPath();ctx.ellipse(sx,sy-12*z,13*z,9*z,0,0,7);ctx.fill();
+    ctx.fillStyle='#3a2f28';ctx.beginPath();ctx.arc(sx+13*z,sy-14*z,4.5*z,0,7);ctx.fill();
+    ctx.globalAlpha=1;return;
+  }
   if(n.kind==='tree'){
     const sway=Math.sin(G.t*1.2+n.tx)*1.2*z;
     ctx.fillStyle='#5a3d1e';
@@ -1076,6 +1154,35 @@ function drawUnit(u){
   if(G.selected.has(u.id)){
     ctx.strokeStyle='#ffd97a';ctx.lineWidth=2;
     ctx.beginPath();ctx.ellipse(sx,sy,13*z*big,6*z*big,0,0,7);ctx.stroke();
+  }
+  const gathering=u.order==='gather'&&u.harvestT>0;
+  const attacking=u.target&&u.cool>d.rate-.38;
+  const frame=u.type==='villager'&&gathering?'gather'
+    :attacking?'attack'
+    :moving?(Math.floor(u.anim*1.6)%2?'walk1':'walk2'):'idle';
+  const uspr=UNIT_SPRITES[u.type+'_'+frame]||UNIT_SPRITES[u.type+'_idle'];
+  if(uspr){
+    const h=(d.cls==='cavalry'?92:d.cls==='siege'?96:d.cls==='hero'?70:64)*z;
+    ctx.save();
+    if(u.face<0){ctx.translate(sx,0);ctx.scale(-1,1);ctx.translate(-sx,0)}
+    ctx.drawImage(uspr,sx-h/2,sy-h*.94,h,h);
+    ctx.restore();
+    if(u.carryAmt>0||u.order==='gather'||u.order==='farm'){
+      const icon=u.carry?RES_ICON[u.carry]:(u.order==='farm'?'🌾':'⛏️');
+      ctx.font=`${13*z}px serif`;ctx.textAlign='center';
+      ctx.fillText(icon,sx,sy-h*.94-2*z);
+      if(u.carryAmt>0){
+        ctx.fillStyle='#000a';ctx.fillRect(sx-11*z,sy-h*.94+1*z,22*z,4*z);
+        ctx.fillStyle='#ffd97a';ctx.fillRect(sx-11*z,sy-h*.94+1*z,22*z*u.carryAmt/10,4*z);
+      }
+    }
+    if(u.hp<u.maxHp){
+      const w=26*z*big,x=sx-w/2,y=sy-h*.94-8*z;
+      ctx.fillStyle='#000a';ctx.fillRect(x,y,w,4*z);
+      ctx.fillStyle=u.side==='player'?'#7ed321':'#e74c3c';
+      ctx.fillRect(x,y,w*clamp(u.hp/u.maxHp,0,1),4*z);
+    }
+    return;
   }
   const body=u.side==='player'?'#a03a2a':'#2a4a6b';
   const trim=u.side==='player'?'#ffd97a':'#9ab8d8';

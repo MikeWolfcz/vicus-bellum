@@ -156,7 +156,7 @@ def build_tc():
     chimney(0.95, -0.55, 2.05)
 
 def build_house():
-    house(1.7, 1.7, 0.95, PLASTER2, ROOF_BROWN, roof_h=0.8, ridge_x=False)
+    house(1.7, 1.7, 0.95, PLASTER, ROOF_RED, roof_h=0.8, ridge_x=False)
     chimney(0.45, -0.4, 1.85)
 
 def build_storehouse():
@@ -251,7 +251,25 @@ def build_tower():
     tower(0.92, STONE, ROOF_RED, RED)
 
 def build_barb_tower():
-    tower(0.92, WOOD_L, ROOF_THATCH, BLUE, h=2.05)
+    # dřevěná strážní věž na čtyřech nohách s doškovou stříškou
+    for sx in (-0.34, 0.34):
+        for sy in (-0.34, 0.34):
+            cyl((sx, sy, 0.95), 0.075, 1.9, WOOD, 9)
+    for z in (0.55, 1.25):
+        box((0, 0.36, z), (0.82, 0.06, 0.09), WOOD_L)
+        box((0.36, 0, z), (0.06, 0.82, 0.09), WOOD_L)
+    box((0, 0, 1.94), (1.02, 1.02, 0.12), WOOD_L)
+    for i in range(4):
+        t = -0.38 + i * 0.25
+        box((t, 0.47, 2.18), (0.13, 0.07, 0.38), WOOD)
+        box((0.47, t, 2.18), (0.07, 0.13, 0.38), WOOD)
+    box((0, 0.47, 2.02), (1.0, 0.06, 0.08), WOOD)
+    box((0.47, 0, 2.02), (0.06, 1.0, 0.08), WOOD)
+    for sx in (-0.4, 0.4):
+        for sy in (-0.4, 0.4):
+            cyl((sx, sy, 2.45), 0.05, 0.9, WOOD, 8)
+    hip_roof(0, 0, 0.95, 0.95, 2.82, 0.55, ROOF_THATCH, overhang=0.16)
+    banner(0, 0, 3.32, BLUE, 0.65)
 
 def palisade(gate=False):
     # kůly podél osy X, aby segment v izometrii vypadal jako kus hradby
@@ -278,21 +296,45 @@ def build_gate():
     palisade(True)
 
 def build_chief_hall():
-    house(2.7, 2.5, 1.3, WOOD, ROOF_THATCH, roof_h=1.15, ridge_x=True, door=False)
-    # totemové kůly a lebky (koule)
-    for x in (-1.25, 1.25):
-        cyl((x, 1.35, 0.85), 0.11, 1.7, WOOD, 10)
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.17, location=(x, 1.35, 1.82))
+    # germánský dlouhý dům: nízké proutěné stěny, strmá došková střecha
+    wattle = mat("wattle", (0.52, 0.38, 0.24), 0.95)
+    box((0, 0, 0.08), (2.85, 2.35, 0.16), STONE_D)
+    box((0, 0, 0.62), (2.7, 2.2, 0.95), wattle, bevel=0.03)
+    for i in range(7):
+        x = -1.2 + i * 0.4
+        box((x, 1.11, 0.62), (0.09, 0.05, 0.95), WOOD)
+        box((x, -1.11, 0.62), (0.09, 0.05, 0.95), WOOD)
+    gable_roof(0, 0, 2.7, 2.2, 1.10, 1.25, ROOF_THATCH, ridge_along_x=True, overhang=0.22)
+    # zkřížené štítové trámy (germánské "rohy")
+    for sx in (-1.42, 1.42):
+        for sgn in (-1, 1):
+            b = box((sx, sgn * 0.18, 2.52), (0.09, 0.09, 0.85), WOOD)
+            b.rotation_euler[0] = sgn * 0.62
+    box((0, 1.12, 0.52), (0.62, 0.06, 1.04), DARK)
+    box((0, 1.14, 1.10), (0.78, 0.07, 0.12), WOOD)
+    for x in (-0.85, 0.85):
+        box((x, 1.12, 0.72), (0.30, 0.05, 0.34), DARK)
+    # totemové kůly s lebkami u vchodu
+    for x in (-0.62, 0.62):
+        cyl((x, 1.45, 0.70), 0.09, 1.4, WOOD, 10)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.15, location=(x, 1.45, 1.52))
         bpy.context.object.data.materials.append(MARBLE)
-    banner(0, 0, 2.6, BLUE, 1.0)
-    box((0, 1.27, 0.55), (0.6, 0.06, 1.1), DARK)
-    chimney(0.9, -0.6, 2.2)
+    banner(0, 0, 2.42, BLUE, 0.95)
+    chimney(0.95, -0.5, 1.95)
 
 def build_tent():
-    cone((0, 0, 0.62), 0.95, 0.06, 1.24, CANVAS, 12)
-    cyl((0, 0, 1.32), 0.035, 0.35, WOOD, 8)
-    box((0, 0.78, 0.34), (0.44, 0.30, 0.68), DARK)
-    banner(0.55, 0.55, 0.1, BLUE, 0.8)
+    # galský kulatý dům: proutěné stěny, kuželová došková střecha
+    wattle = mat("wattle", (0.52, 0.38, 0.24), 0.95)
+    cyl((0, 0, 0.10), 0.98, 0.20, STONE_D, 18)
+    cyl((0, 0, 0.58), 0.88, 0.78, wattle, 18)
+    for i in range(10):
+        a = i * math.tau / 10
+        box((math.cos(a) * 0.89, math.sin(a) * 0.89, 0.58), (0.09, 0.09, 0.78), WOOD,
+            rot_z=-a)
+    cone((0, 0, 1.48), 1.12, 0.05, 1.05, ROOF_THATCH, 18)
+    cyl((0, 0, 2.08), 0.035, 0.30, WOOD, 8)
+    box((0.30, 0.82, 0.44), (0.46, 0.22, 0.88), DARK, rot_z=-0.35)
+    banner(0.75, 0.62, 0.05, BLUE, 0.85)
 
 BUILDERS = {
     "tc": (build_tc, 3, 3), "house": (build_house, 2, 2),

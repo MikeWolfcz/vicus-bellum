@@ -1,0 +1,53 @@
+# Vicus Bellum
+
+RTS prototyp ve stylu Age of Empires II / III postavený na kostře hry **Vicus Romanus**:
+izometrická mapa, suroviny a roční období z Vicusu, k tomu jednotky, budovy, doby,
+technologie a zásilky z Říma.
+
+**Hraj online:** https://mikewolfcz.github.io/vicus-bellum/
+
+## Cíl
+
+Římané proti spojeným **Galům a Germánům**. Postav kolonii, postupuj dobami
+**Vicus → Oppidum → Municipium → Colonia** a znič náčelníkovu síň v barbarském
+táboře na severovýchodě mapy. Když padne tvoje radnice, prohráváš. Barbaři útočí
+ve vlnách, které sílí a mění složení.
+
+## Jednotky
+
+**Římané:** vesničan, legionář, auxilia kopiník (proti jezdcům), prakovník,
+lučištník, jezdec, beranidlo, balista (plošná škoda), augur (léčitel),
+centurion (hrdina s aurou).
+
+**Galové + Germáni:** galský válečník, germánský kopiník, sekerník, prakovník,
+lučištník, jezdec, berserk, beranidlo a náčelník.
+
+## Budovy a systémy
+
+Radnice, dům, sklad, pole, kasárna, střelnice, stáje, dílna, chrám, věž, palisáda.
+Technologie (zbraně, brnění, nářadí, zdivo, požehnání), fog of war, minimapa,
+roční období (v zimě pole rodí polovinu) a **zásilky z Říma** ve stylu AoE III —
+za přízeň Říma (získáváš ji bojem a stavěním) si vyžádáš posily nebo suroviny.
+
+## Ovládání
+
+- **Mobil:** klepni na jednotku/budovu, pak klepni na cíl (těžba, pohyb, útok).
+  Tažením posouváš mapu, dvěma prsty zoomuješ.
+- **Počítač:** levé tlačítko výběr a rámeček, pravé tlačítko rozkaz,
+  kolečko zoom, šipky posun mapy.
+- **Klávesy:** `A` vybrat armádu, `H` radnice, mezerník pauza, `Esc` zrušit.
+- Tlačítka **Armáda / Útok / Obrana** dávají hromadné rozkazy bez mikroovládání.
+
+## Technicky
+
+Jeden HTML soubor (`index.html`), žádný build, žádné závislosti. Canvas 2D,
+A* pathfinding, procedurální zvuk. Herní logika jde testovat headless:
+
+```bash
+node test.js
+```
+
+## Stav
+
+Prototyp na ověření hratelnosti. Známá omezení: jedna mapa, nepřítel bez vlastní
+ekonomiky (tábor + vlny), žádný multiplayer ani ukládání rozehrané bitvy.

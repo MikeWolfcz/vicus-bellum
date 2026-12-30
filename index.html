@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Vicus Bellum — prototyp</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#1a140d;font-family:Georgia,'Times New Roman',serif;color:#f3e5c3}
+  #game{position:fixed;inset:0;touch-action:none;display:block}
+  #hud{position:fixed;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+    padding:calc(6px + env(safe-area-inset-top)) 10px 6px;background:linear-gradient(#2b1d10ee,#2b1d10bb);border-bottom:2px solid #8a6a35;z-index:5;font-size:15px}
+  .res{background:#00000055;border:1px solid #8a6a3566;border-radius:8px;padding:2px 9px;white-space:nowrap}
+  .res b{color:#ffd97a}
+  #age{font-variant:small-caps;letter-spacing:1px;color:#ffd97a}
+  #wave{margin-left:auto;color:#ffb59a}
+  #panel{position:fixed;left:0;right:0;bottom:0;z-index:5;background:linear-gradient(#2b1d10cc,#1d130add);
+    border-top:2px solid #8a6a35;padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:stretch}
+  #selInfo{min-width:130px;max-width:230px;font-size:13px;line-height:1.35}
+  #selInfo .nm{font-size:16px;color:#ffd97a;font-variant:small-caps}
+  #actions{flex:1;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+  button{font-family:inherit;background:linear-gradient(#5a3d1e,#43300f);color:#f3e5c3;border:1px solid #b08d4f;
+    border-radius:9px;padding:8px 11px;font-size:14px;cursor:pointer;min-height:44px}
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.42;cursor:default}
+  button small{display:block;font-size:11px;color:#d8c08a}
+  button.hot{border-color:#ffd97a;box-shadow:0 0 8px #ffd97a66}
+  #minimap{width:118px;height:118px;border:1px solid #8a6a35;border-radius:8px;background:#0d0a06;flex:none}
+  #toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:6;background:#2b1d10e6;border:1px solid #b08d4f;
+    border-radius:10px;padding:8px 16px;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:92vw;text-align:center}
+  #overlay{position:fixed;inset:0;z-index:10;background:#120c06d9;display:flex;align-items:center;justify-content:center;padding:16px}
+  #overlay .card{max-width:620px;background:linear-gradient(#3a2812,#241708);border:2px solid #b08d4f;border-radius:16px;padding:26px 30px;text-align:center;box-shadow:0 20px 60px #000}
+  #overlay h1{margin:0 0 4px;font-variant:small-caps;letter-spacing:3px;color:#ffd97a;font-size:38px}
+  #overlay h2{margin:0 0 14px;font-weight:normal;font-size:16px;color:#d8c08a;font-style:italic}
+  #overlay p{line-height:1.55;text-align:left;font-size:15px}
+  #overlay button{font-size:19px;padding:13px 34px;margin-top:10px}
+  .hidden{display:none!important}
+  @media (max-width:640px){
+    #minimap{display:none}
+    #selInfo{min-width:96px;max-width:150px;font-size:12px}
+    button{padding:7px 8px;font-size:13px}
+    #hud{font-size:13px}
+    #overlay h1{font-size:29px}
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <span class="res">🌾 <b id="rFood">0</b></span>
+  <span class="res">🪵 <b id="rWood">0</b></span>
+  <span class="res">🪨 <b id="rStone">0</b></span>
+  <span class="res">🪙 <b id="rGold">0</b></span>
+  <span class="res">👥 <b id="rPop">0/0</b></span>
+  <span class="res" id="age">VICVS</span>
+  <span class="res" id="season">🌱 Jaro</span>
+  <span class="res" id="rome">🏛 Řím 0/100</span>
+  <span id="wave"></span>
+</div>
+<div id="toast"></div>
+<div id="panel">
+  <div id="selInfo"><span class="nm">Vicus Bellum</span><br>Vyber jednotku nebo budovu.</div>
+  <div id="actions"></div>
+  <canvas id="minimap" width="118" height="118"></canvas>
+</div>
+<div id="overlay">
+  <div class="card">
+    <h1>Vicus Bellum</h1>
+    <h2>Římané proti spojeným Galům a Germánům · prototyp</h2>
+    <p><b>Cíl:</b> postav kolonii, postupuj dobami Vicus → Oppidum → Municipium → Colonia a znič náčelníkovu síň v barbarském táboře na severovýchodě. Když padne tvoje radnice, končíš.</p>
+    <p><b>Ovládání:</b> klepni na jednotku/budovu a pak na cíl (těžba, pohyb, útok). Myší: levé tlačítko výběr a rámeček, pravé rozkaz, kolečko zoom. Tažením posouváš mapu. Klávesy: <b>A</b> vybrat armádu, <b>H</b> radnice, mezerník pauza.</p>
+    <p>Za boje a stavění získáváš přízeň Říma — za ni si vyžádáš zásilky jako v AoE III. Barbaři útočí ve vlnách, takže nezanedbávej obranu. Ave!</p>
+    <button id="startBtn">⚔️ Do boje</button>
+  </div>
+</div>
+<script>
+'use strict';
+/* ================= VICUS BELLUM — RTS prototyp na kostře Vicus Romanus ================= */
+const MAP=52, TW=64, TH=32;
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const fmt=n=>Math.floor(n).toLocaleString('cs-CZ');
+let seed=1234567;
+const rng=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff};
+const ri=(a,b)=>a+Math.floor(rng()*(b-a+1));
+
+const AGES=[
+  {name:'VICVS',cost:null},
+  {name:'OPPIDVM',cost:{food:400}},
+  {name:'MVNICIPIVM',cost:{food:700,gold:200}},
+  {name:'COLONIA',cost:{food:1000,gold:500}},
+];
+/* cls: worker, infantry, spear, archer, cavalry, siege, hero, healer */
+const UNITS={
+  villager:{name:'Vesničan',icon:'🧑‍🌾',hp:45,dmg:3,range:.8,speed:1.7,rate:1.4,cost:{food:50},pop:1,train:14,age:0,from:'tc',cls:'worker',armor:0,desc:'Těží a staví.'},
+  legionary:{name:'Legionář',icon:'🛡️',hp:120,dmg:11,range:.85,speed:1.55,rate:1.15,cost:{food:60,gold:25},pop:1,train:16,age:0,from:'barracks',cls:'infantry',armor:2,desc:'Těžká pěchota. Silný proti kopiníkům.'},
+  spearman:{name:'Auxilia kopiník',icon:'🔱',hp:85,dmg:8,range:.9,speed:1.75,rate:1.2,cost:{food:45,wood:25},pop:1,train:13,age:0,from:'barracks',cls:'spear',armor:1,bonus:{cavalry:3},desc:'Proti jezdcům trojnásobná škoda.'},
+  archer:{name:'Lučištník',icon:'🏹',hp:55,dmg:8,range:5.2,speed:1.8,rate:1.5,cost:{wood:45,gold:30},pop:1,train:15,age:1,from:'range',cls:'archer',armor:0,desc:'Dlouhý dostřel, křehký zblízka.'},
+  slinger:{name:'Prakovník',icon:'🪨',hp:50,dmg:6,range:4.4,speed:1.95,rate:1.1,cost:{food:40,stone:20},pop:1,train:11,age:0,from:'range',cls:'archer',armor:0,bonus:{archer:1.8},desc:'Levný a rychlý, dobrý proti střelcům.'},
+  cavalry:{name:'Jezdec (eques)',icon:'🐎',hp:130,dmg:12,range:.9,speed:2.9,rate:1.25,cost:{food:80,gold:60},pop:2,train:20,age:1,from:'stable',cls:'cavalry',armor:1,bonus:{archer:1.8,worker:1.6},desc:'Rychlý nájezdník proti střelcům a vesničanům.'},
+  ram:{name:'Beranidlo',icon:'🪵',hp:260,dmg:26,range:1.1,speed:1.05,rate:2.2,cost:{wood:160,gold:40},pop:3,train:28,age:2,from:'workshop',cls:'siege',armor:4,bonus:{building:3},desc:'Drtič budov. Pomalé a bezbranné proti pěchotě.'},
+  ballista:{name:'Balista',icon:'🎯',hp:90,dmg:20,range:7,speed:1.15,rate:3,cost:{wood:140,gold:90},pop:3,train:30,age:2,from:'workshop',cls:'siege',armor:0,splash:1.3,desc:'Dálková plošná škoda.'},
+  centurion:{name:'Centurion',icon:'🦅',hp:320,dmg:18,range:.95,speed:1.8,rate:1,cost:{food:150,gold:150},pop:2,train:35,age:3,from:'barracks',cls:'hero',armor:3,aura:true,desc:'Hrdina. Okolní vojáci +20 % škody.'},
+  augur:{name:'Augur',icon:'🕊️',hp:60,dmg:0,range:3.4,speed:1.8,rate:1,cost:{food:60,gold:80},pop:1,train:20,age:2,from:'temple',cls:'healer',armor:0,heal:9,desc:'Léčí zraněné spojence.'},
+  /* --- barbaři: Galové + Germáni --- */
+  gaul:{name:'Galský válečník',icon:'⚔️',hp:105,dmg:10,range:.85,speed:1.7,rate:1.15,cost:{},pop:1,train:1,age:0,from:null,cls:'infantry',armor:1},
+  germanSpear:{name:'Germánský kopiník',icon:'🔱',hp:85,dmg:8,range:.9,speed:1.8,rate:1.2,cost:{},pop:1,train:1,age:0,from:null,cls:'spear',armor:0,bonus:{cavalry:3}},
+  axeman:{name:'Sekerník',icon:'🪓',hp:95,dmg:14,range:.85,speed:1.75,rate:1.35,cost:{},pop:1,train:1,age:0,from:null,cls:'infantry',armor:0,bonus:{building:1.6}},
+  barbArcher:{name:'Barbarský lučištník',icon:'🏹',hp:50,dmg:7,range:5,speed:1.85,rate:1.5,cost:{},pop:1,train:1,age:0,from:null,cls:'archer',armor:0},
+  barbSlinger:{name:'Barbarský prakovník',icon:'🪨',hp:48,dmg:6,range:4.3,speed:2,rate:1.1,cost:{},pop:1,train:1,age:0,from:null,cls:'archer',armor:0,bonus:{archer:1.8}},
+  barbCavalry:{name:'Barbarský jezdec',icon:'🐴',hp:120,dmg:12,range:.9,speed:2.95,rate:1.25,cost:{},pop:1,train:1,age:0,from:null,cls:'cavalry',armor:0,bonus:{archer:1.8,worker:1.6}},
+  berserk:{name:'Berserk',icon:'🐺',hp:150,dmg:16,range:.85,speed:2.05,rate:.95,cost:{},pop:1,train:1,age:0,from:null,cls:'infantry',armor:0},
+  chief:{name:'Náčelník',icon:'👑',hp:520,dmg:22,range:.95,speed:1.9,rate:1,cost:{},pop:1,train:1,age:0,from:null,cls:'hero',armor:2,aura:true},
+  barbRam:{name:'Barbarské beranidlo',icon:'🪵',hp:240,dmg:24,range:1.1,speed:1.05,rate:2.2,cost:{},pop:1,train:1,age:0,from:null,cls:'siege',armor:4,bonus:{building:3}},
+};
+const BUILDINGS={
+  tc:{name:'Radnice',icon:'🏛️',hp:1500,w:3,h:3,cost:{},age:0,pop:10,dropoff:true,desc:'Cvičí vesničany, postup dobami.'},
+  house:{name:'Dům',icon:'🏠',hp:320,w:2,h:2,cost:{wood:50},age:0,pop:6,desc:'+6 populace.'},
+  storehouse:{name:'Sklad',icon:'📦',hp:420,w:2,h:2,cost:{wood:80},age:0,dropoff:true,desc:'Odevzdávání surovin blíž těžbě.'},
+  farm:{name:'Pole',icon:'🌾',hp:180,w:2,h:2,cost:{wood:60},age:0,desc:'Nekonečné obilí, v zimě poloviční úroda.'},
+  barracks:{name:'Kasárna',icon:'⚔️',hp:650,w:3,h:2,cost:{wood:150},age:0,desc:'Legionáři a kopiníci.'},
+  range:{name:'Střelnice',icon:'🏹',hp:550,w:3,h:2,cost:{wood:140},age:0,desc:'Prakovníci a lučištníci.'},
+  stable:{name:'Stáje',icon:'🐎',hp:600,w:3,h:2,cost:{wood:160},age:1,desc:'Jezdci.'},
+  workshop:{name:'Dílna',icon:'🔨',hp:700,w:3,h:3,cost:{wood:200,gold:50},age:2,desc:'Beranidla a balisty.'},
+  temple:{name:'Chrám',icon:'🕊️',hp:600,w:2,h:2,cost:{wood:120,stone:80},age:2,desc:'Augurové a požehnání.'},
+  tower:{name:'Věž',icon:'🗼',hp:700,w:1,h:1,cost:{stone:120,wood:40},age:1,dmg:11,range:6,rate:1.4,desc:'Střílí po nepřátelích.'},
+  wall:{name:'Palisáda',icon:'🧱',hp:480,w:1,h:1,cost:{wood:12},age:0,desc:'Levná hradba.'},
+  chiefHall:{name:'Náčelníkova síň',icon:'🔥',hp:1900,w:3,h:3,cost:{},age:0},
+  tent:{name:'Barbarský stan',icon:'⛺',hp:380,w:2,h:2,cost:{},age:0},
+  barbTower:{name:'Strážní věž',icon:'🗼',hp:650,w:1,h:1,cost:{},age:0,dmg:10,range:6,rate:1.5},
+};
+const TECHS={
+  weapons:{name:'Kované zbraně',icon:'🗡️',cost:{food:150,gold:100},age:1,desc:'+2 škoda všem vojákům.'},
+  armor:{name:'Loricové brnění',icon:'🛡️',cost:{food:150,gold:100},age:1,desc:'+1 brnění vojákům.'},
+  gathering:{name:'Lepší nářadí',icon:'⛏️',cost:{food:120,wood:80},age:1,desc:'Těžba o 25 % rychlejší.'},
+  masonry:{name:'Kamenné zdivo',icon:'🧱',cost:{stone:200,gold:80},age:2,desc:'Budovy +40 % HP.'},
+  blessing:{name:'Požehnání Marsa',icon:'🔥',cost:{food:200,gold:200},age:3,desc:'Vojáci +15 % HP a škody.'},
+};
+const SHIPMENTS=[
+  {id:'legion',name:'Zásilka: 4 legionáři',icon:'🛡️',desc:'Z Říma dorazí posila.'},
+  {id:'supplies',name:'Zásilka: suroviny',icon:'📦',desc:'+350 obilí, +250 dřeva, +150 zlata.'},
+  {id:'settlers',name:'Zásilka: osadníci',icon:'🧑‍🌾',desc:'3 vesničané a +200 obilí.'},
+  {id:'archers',name:'Zásilka: střelci',icon:'🏹',desc:'4 lučištníci (od oppida, jinak prakovníci).'},
+];
+const RES_ICON={food:'🌾',wood:'🪵',stone:'🪨',gold:'🪙'};
+const costStr=c=>Object.entries(c||{}).map(([k,v])=>RES_ICON[k]+v).join(' ')||'zdarma';
+
+let G=null, nextId=1;
+function newGame(){
+  seed=987654321; nextId=1;
+  G={t:0,age:0,res:{food:280,wood:220,stone:120,gold:60},units:[],buildings:[],nodes:[],
+     projectiles:[],particles:[],selected:new Set(),cam:{x:0,y:0,zoom:1},xp:0,shipments:0,
+     techs:{},wave:0,nextWave:255,over:null,paused:false,speed:1,placing:null,started:false,
+     explored:new Uint8Array(MAP*MAP),visible:new Uint8Array(MAP*MAP),fogTimer:0,msg:'',kills:0,losses:0};
+  genMap();
+  const tc=addBuilding('tc','player',8,40,true);
+  addBuilding('house','player',12,43,true);
+  addBuilding('house','player',6,44,true);
+  for(let i=0;i<6;i++)addUnit('villager','player',8.5+(i%3),38.5+Math.floor(i/3));
+  addUnit('legionary','player',12.5,39.5);addUnit('legionary','player',13.5,40.5);
+  addUnit('cavalry','player',11.5,37.5);
+  /* barbarský tábor: Galové + Germáni */
+  addBuilding('chiefHall','enemy',41,7,true);
+  addBuilding('tent','enemy',38,11,true);addBuilding('tent','enemy',45,11,true);
+  addBuilding('tent','enemy',44,4,true);addBuilding('tent','enemy',37,5,true);
+  addBuilding('barbTower','enemy',38,14,true);addBuilding('barbTower','enemy',46,8,true);
+  for(let x=36;x<=47;x++)if(x!==41&&x!==42)addBuilding('wall','enemy',x,15,true);
+  addUnit('chief','enemy',42.5,11.5);
+  const guards=[['gaul',40,13],['gaul',44,13],['germanSpear',39,12],['germanSpear',45,12],
+    ['axeman',41,12],['barbArcher',43,10],['barbArcher',40,10],['berserk',42,13],['barbCavalry',46,13]];
+  for(const [t,x,y] of guards){const u=addUnit(t,'enemy',x+.5,y+.5);u.guard={x:x+.5,y:y+.5}}
+  centerOn(10,41);
+  updateFog();
+  return G;
+}
+function genMap(){
+  const node=(kind,x,y,amt)=>{if(x<1||y<1||x>=MAP-1||y>=MAP-1)return;
+    if(G.nodes.some(n=>Math.abs(n.x-x)<1&&Math.abs(n.y-y)<1))return;
+    G.nodes.push({id:nextId++,kind,x:x+.5,y:y+.5,tx:x,ty:y,amt})};
+  const cluster=(kind,cx,cy,n,amt,r)=>{for(let i=0;i<n;i++)node(kind,cx+ri(-r,r),cy+ri(-r,r),amt)};
+  /* lesy */
+  cluster('tree',5,34,16,160,3);cluster('tree',17,39,16,160,2);cluster('tree',16,46,14,160,3);cluster('tree',3,20,18,160,4);
+  cluster('tree',24,8,16,160,4);cluster('tree',48,24,16,160,3);cluster('tree',20,26,12,160,3);
+  cluster('tree',34,40,14,160,3);cluster('tree',47,44,12,160,3);cluster('tree',12,10,12,160,3);
+  /* kámen, zlato, bobule */
+  cluster('stone',16,34,6,300,1);cluster('stone',30,18,7,300,2);cluster('stone',44,34,6,300,1);
+  cluster('gold',18,42,5,350,1);cluster('gold',36,26,6,350,1);cluster('gold',8,16,5,350,1);
+  cluster('berry',16,45,7,220,1);cluster('berry',26,34,6,220,1);cluster('berry',40,20,6,220,1);
+  /* čistá zóna kolem startu a tábora */
+  G.nodes=G.nodes.filter(n=>!(n.tx>=5&&n.tx<=15&&n.ty>=36&&n.ty<=47)&&!(n.tx>=35&&n.tx<=48&&n.ty>=2&&n.ty<=16));
+}
+function addUnit(type,side,x,y){
+  const d=UNITS[type];
+  const u={id:nextId++,kind:'unit',type,side,x,y,hp:d.hp*(side==='player'&&G.techs.blessing&&d.cls!=='worker'?1.15:1),
+    maxHp:d.hp,path:null,order:'idle',target:null,nodeId:null,carry:null,carryAmt:0,cool:rng()*.5,
+    harvestT:0,buildId:null,guard:null,face:1,anim:rng()*6,dead:false,attackMove:null,home:null};
+  u.maxHp=u.hp;
+  G.units.push(u);return u;
+}
+function addBuilding(type,side,x,y,built){
+  const d=BUILDINGS[type];
+  const hpMul=side==='player'&&G.techs.masonry?1.4:1;
+  const b={id:nextId++,kind:'building',type,side,x,y,w:d.w,h:d.h,hp:built?d.hp*hpMul:d.hp*.15,
+    maxHp:d.hp*hpMul,built:built?1:0,queue:[],cool:0,rally:null,dead:false,ageUp:0};
+  G.buildings.push(b);return b;
+}
+const byId=id=>G.units.find(u=>u.id===id)||G.buildings.find(b=>b.id===id)||G.nodes.find(n=>n.id===id);
+const popUsed=()=>G.units.filter(u=>u.side==='player'&&!u.dead).reduce((s,u)=>s+UNITS[u.type].pop,0)
+  +G.buildings.filter(b=>b.side==='player').reduce((s,b)=>s+b.queue.reduce((q,t)=>q+UNITS[t.type].pop,0),0);
+const popCap=()=>G.buildings.filter(b=>b.side==='player'&&b.built>=1&&!b.dead)
+  .reduce((s,b)=>s+(BUILDINGS[b.type].pop||0),0);
+const canAfford=c=>Object.entries(c||{}).every(([k,v])=>G.res[k]>=v);
+function pay(c){for(const [k,v] of Object.entries(c||{}))G.res[k]-=v}
+function gainXp(n){G.xp+=n}
+
+/* ---------- pathfinding (A*) ---------- */
+function blockedGrid(ignoreId){
+  const g=new Uint8Array(MAP*MAP);
+  for(const b of G.buildings){if(b.dead||b.id===ignoreId)continue;
+    for(let y=b.y;y<b.y+b.h;y++)for(let x=b.x;x<b.x+b.w;x++)
+      if(x>=0&&y>=0&&x<MAP&&y<MAP)g[y*MAP+x]=1}
+  for(const n of G.nodes){if(n.amt>0)g[n.ty*MAP+n.tx]=1}
+  return g;
+}
+function findPath(sx,sy,tx,ty,adjacent){
+  sx=clamp(Math.floor(sx),0,MAP-1);sy=clamp(Math.floor(sy),0,MAP-1);
+  tx=clamp(Math.floor(tx),0,MAP-1);ty=clamp(Math.floor(ty),0,MAP-1);
+  const blocked=blockedGrid();
+  const goals=new Set();
+  if(adjacent){for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+    const x=tx+dx,y=ty+dy;if(x>=0&&y>=0&&x<MAP&&y<MAP&&!blocked[y*MAP+x])goals.add(y*MAP+x)}}
+  else if(!blocked[ty*MAP+tx])goals.add(ty*MAP+tx);
+  else{for(let r=1;r<5&&!goals.size;r++)for(let y=ty-r;y<=ty+r;y++)for(let x=tx-r;x<=tx+r;x++)
+    if(x>=0&&y>=0&&x<MAP&&y<MAP&&!blocked[y*MAP+x])goals.add(y*MAP+x)}
+  if(!goals.size)return null;
+  const start=sy*MAP+sx;
+  if(goals.has(start))return[];
+  const open=[start],came=new Map(),gs=new Map([[start,0]]),seen=new Set([start]);
+  const heur=i=>{const x=i%MAP,y=(i/MAP)|0;let m=1e9;
+    for(const gIdx of goals){const gx=gIdx%MAP,gy=(gIdx/MAP)|0;m=Math.min(m,Math.abs(gx-x)+Math.abs(gy-y))}return m};
+  let guard=0;
+  while(open.length&&guard++<6000){
+    let bi=0,bf=1e18;
+    for(let i=0;i<open.length;i++){const f=(gs.get(open[i])||0)+heur(open[i]);if(f<bf){bf=f;bi=i}}
+    const cur=open.splice(bi,1)[0];
+    if(goals.has(cur)){
+      const path=[];let c=cur;
+      while(c!==start){path.push({x:(c%MAP)+.5,y:((c/MAP)|0)+.5});c=came.get(c)}
+      return path.reverse();
+    }
+    const cx=cur%MAP,cy=(cur/MAP)|0;
+    for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+      const x=cx+dx,y=cy+dy;if(x<0||y<0||x>=MAP||y>=MAP)continue;
+      const idx=y*MAP+x;
+      if(blocked[idx]||seen.has(idx))continue;
+      if(dx&&dy&&(blocked[cy*MAP+x]||blocked[y*MAP+cx]))continue;
+      seen.add(idx);came.set(idx,cur);
+      gs.set(idx,(gs.get(cur)||0)+(dx&&dy?1.41:1));open.push(idx);
+    }
+  }
+  return null;
+}
+function moveTo(u,x,y,adjacent){
+  const p=findPath(u.x,u.y,x,y,adjacent);
+  u.path=p&&p.length?p:null;
+  return !!p;
+}
+
+/* ---------- rozkazy ---------- */
+function orderMove(u,x,y,attackMove){
+  u.order=attackMove?'attackMove':'move';u.target=null;u.nodeId=null;u.buildId=null;
+  u.attackMove=attackMove?{x,y}:null;
+  moveTo(u,x,y,false);
+}
+function orderAttack(u,target){
+  u.order='attack';u.target=target.id;u.nodeId=null;u.buildId=null;u.attackMove=null;u.path=null;
+}
+function orderGather(u,node){
+  u.order='gather';u.nodeId=node.id;u.target=null;u.buildId=null;u.path=null;u.harvestT=0;
+}
+function orderBuild(u,b){
+  u.order='build';u.buildId=b.id;u.target=null;u.nodeId=null;u.path=null;
+}
+function commandSelected(x,y,hit){
+  const sel=[...G.selected].map(byId).filter(e=>e&&e.kind==='unit'&&e.side==='player'&&!e.dead);
+  if(!sel.length)return false;
+  sel.forEach((u,i)=>{
+    const ox=(i%4-1.5)*.7,oy=(Math.floor(i/4)-.5)*.7;
+    if(hit&&hit.side==='enemy'&&(hit.kind==='unit'||hit.kind==='building'))orderAttack(u,hit);
+    else if(hit&&hit.kind==='node'&&UNITS[u.type].cls==='worker')orderGather(u,hit);
+    else if(hit&&hit.kind==='building'&&hit.type==='farm'&&hit.side==='player'&&UNITS[u.type].cls==='worker'){
+      u.order='farm';u.buildId=hit.id;u.nodeId=null;u.path=null;
+    }
+    else if(hit&&hit.kind==='building'&&hit.side==='player'&&hit.built<1&&UNITS[u.type].cls==='worker')orderBuild(u,hit);
+    else orderMove(u,clamp(x+ox,1,MAP-1),clamp(y+oy,1,MAP-1),UNITS[u.type].cls!=='worker');
+  });
+  sfx('order');return true;
+}
+function selectArmy(){
+  G.selected=new Set(G.units.filter(u=>u.side==='player'&&!u.dead&&UNITS[u.type].cls!=='worker').map(u=>u.id));
+  refreshPanel();
+}
+function armyAttack(){
+  selectArmy();
+  const hall=G.buildings.find(b=>b.type==='chiefHall'&&!b.dead);
+  if(!hall)return;
+  for(const id of G.selected){const u=byId(id);if(u)orderMove(u,hall.x+1.5,hall.y+4.5,true)}
+  toast('⚔️ Armáda vyráží na barbarský tábor!');
+}
+function armyDefend(){
+  selectArmy();
+  const tc=G.buildings.find(b=>b.type==='tc'&&!b.dead);if(!tc)return;
+  [...G.selected].map(byId).filter(Boolean).forEach((u,i)=>{
+    const a=i/Math.max(1,G.selected.size)*Math.PI*2;
+    orderMove(u,tc.x+1.5+Math.cos(a)*4.5,tc.y+1.5+Math.sin(a)*4.5,false);
+    u.guard={x:tc.x+1.5+Math.cos(a)*4.5,y:tc.y+1.5+Math.sin(a)*4.5};
+  });
+  toast('🛡️ Armáda brání kolonii.');
+}
+
+/* ---------- ekonomika a výroba ---------- */
+function trainUnit(building,type){
+  const d=UNITS[type];
+  if(!d||building.built<1||G.age<d.age)return false;
+  if(!canAfford(d.cost)){toast('Nedostatek surovin.');return false}
+  if(popUsed()+d.pop>popCap()){toast('Populační strop — postav dům.');return false}
+  pay(d.cost);building.queue.push({type,t:d.train});sfx('click');refreshPanel();return true;
+}
+function placeBuilding(type,x,y){
+  const d=BUILDINGS[type];
+  x=Math.floor(x);y=Math.floor(y);
+  if(G.age<d.age||!canAfford(d.cost))return null;
+  const blocked=blockedGrid();
+  for(let j=y;j<y+d.h;j++)for(let i=x;i<x+d.w;i++)
+    if(i<0||j<0||i>=MAP||j>=MAP||blocked[j*MAP+i]){toast('Sem stavět nejde.');return null}
+  pay(d.cost);
+  const b=addBuilding(type,'player',x,y,false);
+  gainXp(6);
+  const workers=G.units.filter(u=>u.side==='player'&&!u.dead&&UNITS[u.type].cls==='worker');
+  workers.sort((a,b2)=>dist(a,b)-dist(b2,b));
+  const chosen=[...G.selected].map(byId).find(u=>u&&u.kind==='unit'&&UNITS[u.type].cls==='worker')||workers[0];
+  if(chosen)orderBuild(chosen,b);
+  sfx('build');refreshPanel();return b;
+}
+function advanceAge(){
+  if(G.age>=3)return false;
+  const cost=AGES[G.age+1].cost;
+  if(!canAfford(cost)){toast('Na postup doby nemáš suroviny.');return false}
+  const tc=G.buildings.find(b=>b.type==='tc'&&!b.dead);
+  if(!tc||tc.ageUp>0)return false;
+  pay(cost);tc.ageUp=30;sfx('horn');toast('🏛️ Postup do další doby začal…');refreshPanel();return true;
+}
+function researchTech(id){
+  const t=TECHS[id];
+  if(!t||G.techs[id]||G.age<t.age)return false;
+  if(!canAfford(t.cost)){toast('Nedostatek surovin.');return false}
+  pay(t.cost);G.techs[id]=true;gainXp(15);
+  if(id==='masonry')for(const b of G.buildings)if(b.side==='player'){b.maxHp*=1.4;b.hp*=1.4}
+  if(id==='blessing')for(const u of G.units)if(u.side==='player'&&UNITS[u.type].cls!=='worker'){u.maxHp*=1.15;u.hp*=1.15}
+  toast('📜 '+t.name+' hotovo.');sfx('horn');refreshPanel();return true;
+}
+function shipmentReady(){return G.xp>=100}
+function takeShipment(id){
+  if(!shipmentReady())return false;
+  const tc=G.buildings.find(b=>b.type==='tc'&&!b.dead);if(!tc)return false;
+  G.xp-=100;G.shipments++;
+  const spawn=(type,n)=>{for(let i=0;i<n;i++)addUnit(type,'player',tc.x+1+(i%3),tc.y+4+Math.floor(i/3))};
+  if(id==='legion')spawn('legionary',4);
+  else if(id==='supplies'){G.res.food+=350;G.res.wood+=250;G.res.gold+=150}
+  else if(id==='settlers'){spawn('villager',3);G.res.food+=200}
+  else if(id==='archers')spawn(G.age>=1?'archer':'slinger',4);
+  toast('🏛️ Zásilka z Říma dorazila!');sfx('horn');refreshPanel();return true;
+}
+
+/* ---------- boj ---------- */
+function damageOf(u,target){
+  const d=UNITS[u.type];let dmg=d.dmg;
+  if(u.side==='player'){
+    if(G.techs.weapons&&d.cls!=='worker')dmg+=2;
+    if(G.techs.blessing&&d.cls!=='worker')dmg*=1.15;
+    if(G.units.some(o=>o.side==='player'&&!o.dead&&o.type==='centurion'&&dist(o,u)<5))dmg*=1.2;
+  }else if(G.units.some(o=>o.side==='enemy'&&!o.dead&&o.type==='chief'&&dist(o,u)<5))dmg*=1.2;
+  const tcls=target.kind==='building'?'building':UNITS[target.type].cls;
+  if(d.bonus&&d.bonus[tcls])dmg*=d.bonus[tcls];
+  const armor=target.kind==='unit'?UNITS[target.type].armor+(target.side==='player'&&G.techs.armor&&UNITS[target.type].cls!=='worker'?1:0):0;
+  return Math.max(1,dmg-armor);
+}
+function hurt(target,amount,attacker){
+  if(target.dead)return;
+  target.hp-=amount;
+  spawnParticles(target.x+(target.w?target.w/2:0),target.y+(target.h?target.h/2:0),target.kind==='building'?'#c9a86a':'#c0392b',3);
+  if(target.hp<=0)kill(target,attacker);
+}
+function kill(e,attacker){
+  e.dead=true;e.hp=0;
+  spawnParticles(e.x+(e.w?e.w/2:0),e.y+(e.h?e.h/2:0),'#e8dcc0',10);
+  if(e.kind==='unit'){
+    if(e.side==='enemy'){G.kills++;gainXp(UNITS[e.type].cls==='hero'?60:6)}
+    else G.losses++;
+    G.selected.delete(e.id);
+  }else{
+    if(e.side==='enemy')gainXp(25);
+    G.selected.delete(e.id);
+    if(e.type==='chiefHall')endGame(true);
+    if(e.type==='tc')endGame(false);
+  }
+  sfx('fall');
+}
+function endGame(won){
+  if(G.over)return;
+  G.over=won?'win':'lose';
+  showEnd(won);
+}
+function nearestEnemy(u,range){
+  let best=null,bd=range;
+  for(const e of G.units){if(e.dead||e.side===u.side)continue;
+    const d=dist(u,e);if(d<bd){bd=d;best=e}}
+  return best;
+}
+function nearestEnemyBuilding(u,range){
+  let best=null,bd=range;
+  for(const b of G.buildings){if(b.dead||b.side===u.side)continue;
+    const c={x:b.x+b.w/2,y:b.y+b.h/2};const d=dist(u,c)-Math.max(b.w,b.h)/2;
+    if(d<bd){bd=d;best=b}}
+  return best;
+}
+function targetCenter(t){return t.kind==='building'?{x:t.x+t.w/2,y:t.y+t.h/2}:{x:t.x,y:t.y}}
+function targetDist(u,t){
+  const c=targetCenter(t);
+  return dist(u,c)-(t.kind==='building'?Math.max(t.w,t.h)/2:0);
+}
+function spawnParticles(x,y,color,n){
+  for(let i=0;i<n;i++)G.particles.push({x,y,vx:(rng()-.5)*1.6,vy:(rng()-.5)*1.6-0.8,t:.7,color});
+}
+
+/* ---------- simulace ---------- */
+const NODE_RES={tree:'wood',stone:'stone',gold:'gold',berry:'food'};
+function seasonInfo(){
+  const names=[['🌱','Jaro'],['☀️','Léto'],['🍂','Podzim'],['❄️','Zima']];
+  const i=Math.floor(G.t/60)%4;return{icon:names[i][0],name:names[i][1],winter:i===3};
+}
+function step(dt){
+  if(!G||G.over||G.paused)return;
+  G.t+=dt;
+  /* výroba a postup doby */
+  for(const b of G.buildings){
+    if(b.dead)continue;
+    if(b.ageUp>0){b.ageUp-=dt;
+      if(b.ageUp<=0){G.age++;gainXp(40);toast('🏛️ Nová doba: '+AGES[G.age].name+'!');sfx('horn');refreshPanel()}}
+    if(b.queue.length&&b.built>=1){
+      const q=b.queue[0];q.t-=dt;
+      if(q.t<=0){b.queue.shift();
+        const u=addUnit(q.type,b.side,b.x+b.w/2+(rng()-.5)*2,b.y+b.h+.6);
+        if(b.rally)orderMove(u,b.rally.x,b.rally.y,false);
+        if(b.side==='player')refreshPanel();
+      }
+    }
+    /* věže */
+    const bd=BUILDINGS[b.type];
+    if(bd.dmg&&b.built>=1){
+      b.cool-=dt;
+      if(b.cool<=0){
+        const fake={x:b.x+b.w/2,y:b.y+b.h/2,side:b.side};
+        const e=nearestEnemy(fake,bd.range);
+        if(e){b.cool=bd.rate;
+          G.projectiles.push({x:fake.x,y:fake.y,target:e.id,from:b.id,dmg:bd.dmg,speed:11,splash:0,side:b.side});
+        }else b.cool=.25;
+      }
+    }
+  }
+  /* vlny barbarů */
+  if(G.t>=G.nextWave)spawnWave();
+  /* jednotky */
+  for(const u of G.units){
+    if(u.dead)continue;
+    u.cool-=dt;u.anim+=dt*(u.path&&u.path.length?6:1.5);
+    unitStep(u,dt);
+  }
+  /* separace */
+  for(let i=0;i<G.units.length;i++){const a=G.units[i];if(a.dead)continue;
+    for(let j=i+1;j<G.units.length;j++){const b=G.units[j];if(b.dead)continue;
+      const dx=b.x-a.x,dy=b.y-a.y,d2=dx*dx+dy*dy;
+      if(d2>0.0001&&d2<0.16){const d=Math.sqrt(d2),push=(0.4-d)*0.5;
+        a.x-=dx/d*push;a.y-=dy/d*push;b.x+=dx/d*push;b.y+=dy/d*push}
+    }
+  }
+  /* projektily */
+  for(const p of G.projectiles){
+    const t=byId(p.target);
+    if(!t||t.dead){p.done=true;continue}
+    const c=targetCenter(t),d=Math.hypot(c.x-p.x,c.y-p.y);
+    if(d<p.speed*dt+.15){
+      p.done=true;
+      const from=byId(p.from);
+      if(p.splash>0){
+        for(const e of [...G.units,...G.buildings]){
+          if(e.dead||e.side===p.side)continue;
+          if(dist(c,targetCenter(e))<=p.splash)hurt(e,p.dmg,from);
+        }
+        spawnParticles(c.x,c.y,'#e67e22',12);
+      }else hurt(t,p.dmg,from);
+    }else{p.x+=(c.x-p.x)/d*p.speed*dt;p.y+=(c.y-p.y)/d*p.speed*dt}
+  }
+  G.projectiles=G.projectiles.filter(p=>!p.done);
+  for(const p of G.particles){p.t-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=2*dt}
+  G.particles=G.particles.filter(p=>p.t>0);
+  G.units=G.units.filter(u=>!u.dead);
+  G.buildings=G.buildings.filter(b=>!b.dead);
+  G.nodes=G.nodes.filter(n=>n.amt>0);
+  G.fogTimer-=dt;
+  if(G.fogTimer<=0){G.fogTimer=.4;updateFog()}
+}
+function unitStep(u,dt){
+  const d=UNITS[u.type];
+  /* léčitel */
+  if(d.heal){
+    const wounded=G.units.filter(o=>o.side===u.side&&!o.dead&&o.hp<o.maxHp&&o.id!==u.id)
+      .sort((a,b)=>dist(u,a)-dist(u,b))[0];
+    if(wounded&&dist(u,wounded)<7){
+      if(dist(u,wounded)>d.range){followPath(u,wounded.x,wounded.y,dt,true)}
+      else if(u.cool<=0){u.cool=d.rate;wounded.hp=Math.min(wounded.maxHp,wounded.hp+d.heal);
+        spawnParticles(wounded.x,wounded.y,'#7ed321',2)}
+      return;
+    }
+  }
+  /* těžba */
+  if(u.order==='gather'){
+    const node=byId(u.nodeId);
+    if(!node||node.amt<=0){
+      const alt=G.nodes.filter(n=>n.amt>0&&node&&n.kind===node.kind)
+        .sort((a,b)=>dist(u,a)-dist(u,b))[0];
+      if(alt&&dist(u,alt)<9){u.nodeId=alt.id;u.path=null}
+      else if(u.carryAmt>0)u.order='return';
+      else{u.order='idle'}
+      return;
+    }
+    if(u.carryAmt>=10){u.order='return';u.path=null;return}
+    if(dist(u,node)>1.55){followPath(u,node.x,node.y,dt,true);return}
+    u.harvestT+=dt*(u.side==='player'&&G.techs.gathering?1.25:1);
+    if(u.harvestT>=1.35){u.harvestT=0;const take=Math.min(2,node.amt,10-u.carryAmt);
+      node.amt-=take;u.carry=NODE_RES[node.kind];u.carryAmt+=take;
+      if(u.carryAmt>=10){u.order='return';u.path=null}}
+    return;
+  }
+  if(u.order==='farm'){
+    const farm=byId(u.buildId);
+    if(!farm||farm.dead||farm.built<1){u.order='idle';return}
+    if(u.carryAmt>=10){u.order='return';u.path=null;return}
+    const c=targetCenter(farm);
+    if(dist(u,c)>1.6){followPath(u,c.x,c.y,dt,true);return}
+    u.harvestT+=dt*(seasonInfo().winter?.5:1)*(G.techs.gathering?1.25:1);
+    if(u.harvestT>=1.6){u.harvestT=0;u.carry='food';u.carryAmt=Math.min(10,u.carryAmt+2);
+      if(u.carryAmt>=10){u.order='return';u.path=null}}
+    return;
+  }
+  if(u.order==='return'){
+    const drops=G.buildings.filter(b=>b.side===u.side&&!b.dead&&b.built>=1&&BUILDINGS[b.type].dropoff)
+      .sort((a,b)=>targetDist(u,a)-targetDist(u,b));
+    const drop=drops[0];
+    if(!drop){u.order='idle';return}
+    if(targetDist(u,drop)>1.1){const c=targetCenter(drop);followPath(u,c.x,c.y,dt,true);return}
+    if(u.side==='player'&&u.carry)G.res[u.carry]+=u.carryAmt;
+    const wasFarm=u.buildId&&byId(u.buildId)&&byId(u.buildId).type==='farm';
+    u.carryAmt=0;u.carry=null;u.path=null;
+    u.order=wasFarm?'farm':(u.nodeId?'gather':'idle');
+    return;
+  }
+  /* stavba */
+  if(u.order==='build'){
+    const b=byId(u.buildId);
+    if(!b||b.dead||b.built>=1){u.order='idle';u.buildId=null;return}
+    if(targetDist(u,b)>1.15){const c=targetCenter(b);followPath(u,c.x,c.y,dt,true);return}
+    b.built=Math.min(1,b.built+dt/14);
+    b.hp=Math.min(b.maxHp,b.hp+dt/14*b.maxHp*.85);
+    if(b.built>=1){gainXp(6);toast(BUILDINGS[b.type].icon+' '+BUILDINGS[b.type].name+' hotovo.');refreshPanel()}
+    return;
+  }
+  /* boj: přímý cíl */
+  if(u.order==='attack'){
+    const t=byId(u.target);
+    if(!t||t.dead){u.order='idle';u.target=null;return}
+    fightTarget(u,t,dt);return;
+  }
+  /* útočný pohyb a automatická obrana */
+  if(d.cls!=='worker'){
+    const aggro=u.order==='attackMove'?6.5:(u.guard?7:5);
+    const e=nearestEnemy(u,aggro);
+    if(e){fightTarget(u,e,dt);return}
+    if(u.order==='attackMove'){
+      const eb=nearestEnemyBuilding(u,7);
+      if(eb){fightTarget(u,eb,dt);return}
+    }
+  }
+  if(u.path&&u.path.length){followPath(u,null,null,dt,false);return}
+  if(u.order==='move'||u.order==='attackMove'){u.order='idle';u.attackMove=null}
+  if(u.guard&&dist(u,u.guard)>2.2)followPath(u,u.guard.x,u.guard.y,dt,false);
+}
+function fightTarget(u,t,dt){
+  const d=UNITS[u.type];
+  if(d.dmg<=0){u.order='idle';return}
+  const td=targetDist(u,t);
+  u.face=targetCenter(t).x>=u.x?1:-1;
+  if(td>d.range){
+    const c=targetCenter(t);
+    followPath(u,c.x,c.y,dt,t.kind==='building');
+    return;
+  }
+  u.path=null;
+  if(u.cool<=0){
+    u.cool=d.rate;
+    if(d.range>1.6){
+      G.projectiles.push({x:u.x,y:u.y,target:t.id,from:u.id,dmg:damageOf(u,t),
+        speed:d.type==='ballista'?8:11,splash:d.splash||0,side:u.side});
+      sfx('shoot');
+    }else{hurt(t,damageOf(u,t),u);sfx('hit')}
+  }
+}
+function followPath(u,tx,ty,dt,adjacent){
+  if(!u.path||!u.path.length){
+    if(tx===null||tx===undefined)return;
+    if(!moveTo(u,tx,ty,adjacent)){
+      /* přímý pohyb jako záloha */
+      const d=Math.hypot(tx-u.x,ty-u.y);
+      if(d>.1){const s=UNITS[u.type].speed*dt;
+        u.x+=(tx-u.x)/d*Math.min(s,d);u.y+=(ty-u.y)/d*Math.min(s,d);u.face=tx>=u.x?1:-1}
+      return;
+    }
+    if(!u.path||!u.path.length)return;
+  }
+  const p=u.path[0],d=Math.hypot(p.x-u.x,p.y-u.y);
+  const s=UNITS[u.type].speed*dt;
+  if(d<=Math.max(s,.08)){u.x=p.x;u.y=p.y;u.path.shift()}
+  else{u.x+=(p.x-u.x)/d*s;u.y+=(p.y-u.y)/d*s;u.face=p.x>=u.x?1:-1}
+  u.x=clamp(u.x,.4,MAP-.4);u.y=clamp(u.y,.4,MAP-.4);
+}
+function spawnWave(){
+  G.wave++;
+  G.nextWave=G.t+Math.max(105,175-G.wave*8);
+  const hall=G.buildings.find(b=>b.type==='chiefHall'&&!b.dead);
+  const tc=G.buildings.find(b=>b.type==='tc'&&!b.dead);
+  if(!hall||!tc)return;
+  const comp=[];
+  const add=(t,n)=>{for(let i=0;i<n;i++)comp.push(t)};
+  add('gaul',2+G.wave);
+  add('germanSpear',1+Math.floor(G.wave/2));
+  if(G.wave>=2)add('barbArcher',G.wave);
+  if(G.wave>=2)add('axeman',G.wave-1);
+  if(G.wave>=3)add('barbSlinger',2);
+  if(G.wave>=3)add('barbCavalry',G.wave-2);
+  if(G.wave>=4)add('berserk',G.wave-3);
+  if(G.wave>=5)add('barbRam',Math.floor((G.wave-3)/2));
+  comp.forEach((t,i)=>{
+    const u=addUnit(t,'enemy',hall.x+1.5+(i%5-2)*.9,hall.y+4.5+Math.floor(i/5)*.9);
+    orderMove(u,tc.x+1.5,tc.y+1.5,true);
+  });
+  toast('⚠️ Vlna '+G.wave+': Galové a Germáni útočí! ('+comp.length+' bojovníků)');
+  sfx('horn');
+}
+function updateFog(){
+  G.visible.fill(0);
+  const reveal=(x,y,r)=>{
+    for(let j=Math.floor(y-r);j<=y+r;j++)for(let i=Math.floor(x-r);i<=x+r;i++){
+      if(i<0||j<0||i>=MAP||j>=MAP)continue;
+      if(Math.hypot(i+.5-x,j+.5-y)<=r){G.visible[j*MAP+i]=1;G.explored[j*MAP+i]=1}
+    }
+  };
+  for(const u of G.units)if(u.side==='player'&&!u.dead)reveal(u.x,u.y,UNITS[u.type].cls==='cavalry'?8:6.5);
+  for(const b of G.buildings)if(b.side==='player'&&!b.dead)reveal(b.x+b.w/2,b.y+b.h/2,b.type==='tower'?9:7);
+}
+const tileVisible=(x,y)=>G.visible[clamp(Math.floor(y),0,MAP-1)*MAP+clamp(Math.floor(x),0,MAP-1)]===1;
+const tileExplored=(x,y)=>G.explored[clamp(Math.floor(y),0,MAP-1)*MAP+clamp(Math.floor(x),0,MAP-1)]===1;
+
+/* ---------- vykreslování ---------- */
+let canvas,ctx,mini,mctx,W=0,H=0;
+function iso(x,y){return[(x-y)*TW/2,(x+y)*TH/2]}
+function worldToScreen(x,y){
+  const[px,py]=iso(x,y);
+  return[W/2+(px-G.cam.x)*G.cam.zoom,H/2+(py-G.cam.y)*G.cam.zoom];
+}
+function screenToWorld(sx,sy){
+  const px=(sx-W/2)/G.cam.zoom+G.cam.x,py=(sy-H/2)/G.cam.zoom+G.cam.y;
+  return{x:(px/(TW/2)+py/(TH/2))/2,y:(py/(TH/2)-px/(TW/2))/2};
+}
+function centerOn(x,y){const[px,py]=iso(x,y);G.cam.x=px;G.cam.y=py}
+function draw(){
+  if(!ctx||!G)return;
+  ctx.fillStyle='#141c10';ctx.fillRect(0,0,W,H);
+  const z=G.cam.zoom;
+  /* terén */
+  for(let y=0;y<MAP;y++)for(let x=0;x<MAP;x++){
+    const[sx,sy]=worldToScreen(x,y);
+    if(sx<-TW*z||sx>W+TW*z||sy<-TH*z*2||sy>H+TH*z*2)continue;
+    const ex=G.explored[y*MAP+x],vis=G.visible[y*MAP+x];
+    if(!ex){ctx.fillStyle='#0a0d08'}
+    else{
+      const base=(x+y)%2===0?'#4a6b35':'#52753a';
+      ctx.fillStyle=vis?base:'#2c3d24';
+      if(seasonInfo().winter)ctx.fillStyle=vis?((x+y)%2?'#aebfae':'#bccbb9'):'#5d6b5d';
+    }
+    ctx.beginPath();
+    ctx.moveTo(sx,sy);ctx.lineTo(sx+TW/2*z,sy+TH/2*z);ctx.lineTo(sx,sy+TH*z);ctx.lineTo(sx-TW/2*z,sy+TH/2*z);
+    ctx.closePath();ctx.fill();
+  }
+  /* entity seřazené podle hloubky */
+  const drawables=[];
+  for(const n of G.nodes)if(tileExplored(n.x,n.y))drawables.push({d:n.x+n.y,f:()=>drawNode(n)});
+  for(const b of G.buildings){
+    const vis=tileVisible(b.x+b.w/2,b.y+b.h/2),ex=tileExplored(b.x+b.w/2,b.y+b.h/2);
+    if(b.side==='player'||vis||ex)drawables.push({d:b.x+b.y+b.w+b.h,f:()=>drawBuilding(b,vis)});
+  }
+  for(const u of G.units){
+    if(u.side==='enemy'&&!tileVisible(u.x,u.y))continue;
+    drawables.push({d:u.x+u.y+.01,f:()=>drawUnit(u)});
+  }
+  drawables.sort((a,b)=>a.d-b.d).forEach(o=>o.f());
+  /* projektily a částice */
+  for(const p of G.projectiles){
+    const[sx,sy]=worldToScreen(p.x,p.y);
+    ctx.fillStyle='#f5e6b8';ctx.beginPath();ctx.arc(sx,sy-14*z,2.2*z,0,7);ctx.fill();
+  }
+  for(const p of G.particles){
+    const[sx,sy]=worldToScreen(p.x,p.y);
+    ctx.globalAlpha=clamp(p.t,0,1);ctx.fillStyle=p.color;
+    ctx.fillRect(sx-2*z,sy-16*z,4*z,4*z);ctx.globalAlpha=1;
+  }
+  /* duch stavby */
+  if(G.placing&&mouseWorld){
+    const d=BUILDINGS[G.placing];
+    const x=Math.floor(mouseWorld.x),y=Math.floor(mouseWorld.y);
+    const blocked=blockedGrid();let ok=true;
+    for(let j=y;j<y+d.h;j++)for(let i=x;i<x+d.w;i++)
+      if(i<0||j<0||i>=MAP||j>=MAP||blocked[j*MAP+i])ok=false;
+    ctx.globalAlpha=.55;ctx.fillStyle=ok?'#7ed321':'#e74c3c';
+    const[sx,sy]=worldToScreen(x,y);
+    ctx.beginPath();
+    ctx.moveTo(sx,sy);
+    const[a,b]=worldToScreen(x+d.w,y);ctx.lineTo(a,b);
+    const[c,e]=worldToScreen(x+d.w,y+d.h);ctx.lineTo(c,e);
+    const[f,g]=worldToScreen(x,y+d.h);ctx.lineTo(f,g);
+    ctx.closePath();ctx.fill();ctx.globalAlpha=1;
+  }
+  /* rámeček výběru */
+  if(dragBox){
+    ctx.strokeStyle='#ffd97a';ctx.lineWidth=1.5;
+    ctx.strokeRect(dragBox.x0,dragBox.y0,dragBox.x1-dragBox.x0,dragBox.y1-dragBox.y0);
+  }
+  drawMinimap();
+}
+function drawNode(n){
+  const[sx,sy]=worldToScreen(n.x,n.y),z=G.cam.zoom;
+  const dim=tileVisible(n.x,n.y)?1:.55;
+  ctx.globalAlpha=dim;
+  if(n.kind==='tree'){
+    ctx.fillStyle='#5a3d1e';ctx.fillRect(sx-2*z,sy-12*z,4*z,12*z);
+    ctx.fillStyle=seasonInfo().winter?'#7a8b6f':'#2e5d2a';
+    ctx.beginPath();ctx.moveTo(sx,sy-40*z);ctx.lineTo(sx+13*z,sy-10*z);ctx.lineTo(sx-13*z,sy-10*z);ctx.closePath();ctx.fill();
+    ctx.fillStyle=seasonInfo().winter?'#93a487':'#3a7034';
+    ctx.beginPath();ctx.moveTo(sx,sy-48*z);ctx.lineTo(sx+9*z,sy-24*z);ctx.lineTo(sx-9*z,sy-24*z);ctx.closePath();ctx.fill();
+  }else if(n.kind==='berry'){
+    ctx.fillStyle='#2e5d2a';ctx.beginPath();ctx.arc(sx,sy-8*z,11*z,0,7);ctx.fill();
+    ctx.fillStyle='#c0392b';
+    for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(sx+Math.sin(i*2.4)*7*z,sy-8*z+Math.cos(i*1.7)*5*z,2*z,0,7);ctx.fill()}
+  }else{
+    ctx.fillStyle=n.kind==='gold'?'#8a7a4a':'#7d7d7d';
+    ctx.beginPath();ctx.moveTo(sx-13*z,sy);ctx.lineTo(sx-6*z,sy-15*z);ctx.lineTo(sx+5*z,sy-19*z);
+    ctx.lineTo(sx+14*z,sy-6*z);ctx.lineTo(sx+12*z,sy);ctx.closePath();ctx.fill();
+    if(n.kind==='gold'){ctx.fillStyle='#ffd94a';
+      for(let i=0;i<5;i++){ctx.beginPath();ctx.arc(sx+Math.sin(i*3)*8*z,sy-8*z+Math.cos(i*2)*4*z,2.2*z,0,7);ctx.fill()}}
+  }
+  ctx.globalAlpha=1;
+}
+function isoBox(x,y,w,h,height,wall,roof){
+  const z=G.cam.zoom;
+  const p=(xx,yy,up)=>{const[sx,sy]=worldToScreen(xx,yy);return[sx,sy-up*z]};
+  const A=p(x,y,height),B=p(x+w,y,height),C=p(x+w,y+h,height),D=p(x,y+h,height);
+  const B0=p(x+w,y,0),C0=p(x+w,y+h,0),D0=p(x,y+h,0);
+  ctx.fillStyle=wall;
+  ctx.beginPath();ctx.moveTo(...D);ctx.lineTo(...C);ctx.lineTo(...C0);ctx.lineTo(...D0);ctx.closePath();ctx.fill();
+  ctx.fillStyle=shade(wall,-28);
+  ctx.beginPath();ctx.moveTo(...B);ctx.lineTo(...C);ctx.lineTo(...C0);ctx.lineTo(...B0);ctx.closePath();ctx.fill();
+  ctx.fillStyle=roof;
+  const R=p(x+w/2,y+h/2,height+Math.min(w,h)*9);
+  ctx.beginPath();ctx.moveTo(...A);ctx.lineTo(...B);ctx.lineTo(...R);ctx.closePath();ctx.fill();
+  ctx.fillStyle=shade(roof,-22);
+  ctx.beginPath();ctx.moveTo(...B);ctx.lineTo(...C);ctx.lineTo(...R);ctx.closePath();ctx.fill();
+  ctx.fillStyle=shade(roof,14);
+  ctx.beginPath();ctx.moveTo(...C);ctx.lineTo(...D);ctx.lineTo(...R);ctx.closePath();ctx.fill();
+  ctx.fillStyle=shade(roof,-40);
+  ctx.beginPath();ctx.moveTo(...D);ctx.lineTo(...A);ctx.lineTo(...R);ctx.closePath();ctx.fill();
+}
+function shade(hex,amt){
+  const n=parseInt(hex.slice(1),16);
+  const r=clamp((n>>16)+amt,0,255),g=clamp((n>>8&255)+amt,0,255),b=clamp((n&255)+amt,0,255);
+  return`rgb(${r},${g},${b})`;
+}
+const BUILD_STYLE={
+  tc:['#e8dcc0','#a03a2a'],house:['#d9c39a','#8a5a35'],storehouse:['#c9b088','#6b4a2a'],
+  farm:['#b8a24a','#8a7a2a'],barracks:['#d9c39a','#7a2a2a'],range:['#d9c39a','#4a6b35'],
+  stable:['#c9a878','#5a3d1e'],workshop:['#b8a888','#4a4a4a'],temple:['#f0e8d8','#b08d4f'],
+  tower:['#b8b0a0','#7a2a2a'],wall:['#8a6a45','#6b4a2a'],
+  chiefHall:['#7a5a3a','#3d2a1a'],tent:['#9a7a55','#5a3d1e'],barbTower:['#7a6a55','#3d2a1a'],
+};
+function drawBuilding(b,vis){
+  const d=BUILDINGS[b.type],z=G.cam.zoom;
+  const[sx,sy]=worldToScreen(b.x+b.w/2,b.y+b.h/2);
+  if(sx<-160*z||sx>W+160*z||sy<-160*z||sy>H+160*z)return;
+  ctx.globalAlpha=b.built<1?.55:(vis||b.side==='player'?1:.6);
+  if(b.type==='farm'){
+    const p=(xx,yy)=>worldToScreen(xx,yy);
+    ctx.fillStyle=seasonInfo().winter?'#9a8a6a':'#c9a83a';
+    ctx.beginPath();ctx.moveTo(...p(b.x,b.y));ctx.lineTo(...p(b.x+b.w,b.y));
+    ctx.lineTo(...p(b.x+b.w,b.y+b.h));ctx.lineTo(...p(b.x,b.y+b.h));ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#8a7a2a';ctx.lineWidth=2*z;
+    for(let i=1;i<4;i++){ctx.beginPath();
+      ctx.moveTo(...p(b.x+i*b.w/4,b.y));ctx.lineTo(...p(b.x+i*b.w/4,b.y+b.h));ctx.stroke()}
+  }else if(b.type==='wall'){
+    isoBox(b.x+.12,b.y+.12,.76,.76,20,'#8a6a45','#6b4a2a');
+  }else{
+    const[wall,roof]=BUILD_STYLE[b.type]||['#d9c39a','#8a5a35'];
+    const height=b.type==='tc'||b.type==='chiefHall'?44:b.type==='tower'||b.type==='barbTower'?52:30;
+    isoBox(b.x+.15,b.y+.15,b.w-.3,b.h-.3,height,wall,roof);
+    /* prapor */
+    const topY=sy-(height+Math.min(b.w,b.h)*9)*z;
+    ctx.strokeStyle='#3d2a1a';ctx.lineWidth=2*z;
+    ctx.beginPath();ctx.moveTo(sx,topY+6*z);ctx.lineTo(sx,topY-12*z);ctx.stroke();
+    ctx.fillStyle=b.side==='player'?'#a03a2a':'#2a4a6b';
+    ctx.beginPath();ctx.moveTo(sx,topY-12*z);ctx.lineTo(sx+13*z,topY-8*z);ctx.lineTo(sx,topY-4*z);ctx.closePath();ctx.fill();
+    ctx.font=`${15*z}px serif`;ctx.textAlign='center';
+    ctx.fillText(d.icon,sx,sy+4*z);
+  }
+  ctx.globalAlpha=1;
+  if(G.selected.has(b.id)){
+    ctx.strokeStyle='#ffd97a';ctx.lineWidth=2;
+    ctx.beginPath();ctx.ellipse(sx,sy,(b.w+b.h)*13*z,(b.w+b.h)*6.5*z,0,0,7);ctx.stroke();
+  }
+  if(b.hp<b.maxHp||b.built<1){
+    const w=44*z,x=sx-w/2,y=sy-(b.type==='tower'?66:56)*z;
+    ctx.fillStyle='#000a';ctx.fillRect(x,y,w,5*z);
+    ctx.fillStyle=b.built<1?'#ffd97a':(b.side==='player'?'#7ed321':'#e74c3c');
+    ctx.fillRect(x,y,w*clamp(b.built<1?b.built:b.hp/b.maxHp,0,1),5*z);
+  }
+  if(b.queue.length){
+    ctx.fillStyle='#ffd97a';ctx.font=`${12*z}px Georgia`;ctx.textAlign='center';
+    ctx.fillText('⏳'+b.queue.length,sx,sy+16*z);
+  }
+}
+function drawUnit(u){
+  const d=UNITS[u.type],z=G.cam.zoom;
+  const[sx,sy]=worldToScreen(u.x,u.y);
+  if(sx<-60*z||sx>W+60*z||sy<-80*z||sy>H+60*z)return;
+  const moving=u.path&&u.path.length;
+  const bob=moving?Math.abs(Math.sin(u.anim))*2.5*z:0;
+  const big=d.cls==='hero'?1.3:d.cls==='siege'?1.5:1;
+  /* stín a výběr */
+  ctx.fillStyle='#00000044';ctx.beginPath();ctx.ellipse(sx,sy,10*z*big,4.5*z*big,0,0,7);ctx.fill();
+  if(G.selected.has(u.id)){
+    ctx.strokeStyle='#ffd97a';ctx.lineWidth=2;
+    ctx.beginPath();ctx.ellipse(sx,sy,13*z*big,6*z*big,0,0,7);ctx.stroke();
+  }
+  const body=u.side==='player'?'#a03a2a':'#2a4a6b';
+  const trim=u.side==='player'?'#ffd97a':'#9ab8d8';
+  if(u.type==='ram'||u.type==='barbRam'){
+    ctx.fillStyle='#6b4a2a';ctx.fillRect(sx-16*z,sy-20*z,32*z,14*z);
+    ctx.fillStyle='#8a6a45';ctx.beginPath();
+    ctx.moveTo(sx-18*z,sy-20*z);ctx.lineTo(sx,sy-34*z);ctx.lineTo(sx+18*z,sy-20*z);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#3d2a1a';
+    ctx.beginPath();ctx.arc(sx-11*z,sy-4*z,5*z,0,7);ctx.arc(sx+11*z,sy-4*z,5*z,0,7);ctx.fill();
+    ctx.fillStyle='#c9a86a';ctx.fillRect(sx+(u.face>0?14:-26)*z,sy-14*z,12*z,5*z);
+  }else if(u.type==='ballista'){
+    ctx.strokeStyle='#6b4a2a';ctx.lineWidth=4*z;
+    ctx.beginPath();ctx.moveTo(sx-14*z,sy-6*z);ctx.lineTo(sx+14*z,sy-6*z);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(sx,sy-6*z);ctx.lineTo(sx+u.face*16*z,sy-22*z);ctx.stroke();
+    ctx.beginPath();ctx.arc(sx+u.face*10*z,sy-20*z,11*z,-1.2,1.2,u.face<0);ctx.stroke();
+    ctx.fillStyle='#3d2a1a';
+    ctx.beginPath();ctx.arc(sx-9*z,sy-3*z,4.5*z,0,7);ctx.arc(sx+9*z,sy-3*z,4.5*z,0,7);ctx.fill();
+  }else{
+    if(d.cls==='cavalry'){
+      ctx.fillStyle=u.side==='player'?'#7a5230':'#4a3a2a';
+      ctx.beginPath();ctx.ellipse(sx,sy-13*z,15*z,7*z,0,0,7);ctx.fill();
+      ctx.beginPath();ctx.ellipse(sx+u.face*15*z,sy-20*z,6*z,4.5*z,u.face*.5,0,7);ctx.fill();
+      ctx.strokeStyle='#4a3a2a';ctx.lineWidth=3*z;
+      const lp=moving?Math.sin(u.anim)*5*z:0;
+      for(const[ox,ph]of[[-10,0],[10,3]]){
+        ctx.beginPath();ctx.moveTo(sx+ox*z,sy-9*z);ctx.lineTo(sx+(ox+Math.sin(u.anim+ph)*4)*z,sy);ctx.stroke();
+      }
+    }
+    const baseY=sy-(d.cls==='cavalry'?18:0)*z-bob;
+    /* nohy */
+    if(d.cls!=='cavalry'){
+      ctx.strokeStyle='#3d2a1a';ctx.lineWidth=3.4*z*big;
+      const lp=moving?Math.sin(u.anim)*5*z:2*z;
+      ctx.beginPath();ctx.moveTo(sx,baseY-11*z*big);ctx.lineTo(sx-lp,baseY);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(sx,baseY-11*z*big);ctx.lineTo(sx+lp,baseY);ctx.stroke();
+    }
+    /* tělo */
+    ctx.fillStyle=body;
+    ctx.fillRect(sx-5.5*z*big,baseY-24*z*big,11*z*big,14*z*big);
+    ctx.fillStyle=trim;ctx.fillRect(sx-5.5*z*big,baseY-14*z*big,11*z*big,2.5*z*big);
+    /* hlava a helma */
+    ctx.fillStyle='#e8b88a';ctx.beginPath();ctx.arc(sx,baseY-29*z*big,5*z*big,0,7);ctx.fill();
+    ctx.fillStyle=u.type==='berserk'?'#5a4a3a':(u.side==='player'?'#c9a86a':'#6b7a8a');
+    ctx.beginPath();ctx.arc(sx,baseY-31*z*big,5.4*z*big,Math.PI,0);ctx.fill();
+    if(d.cls==='hero'){ctx.fillStyle=u.side==='player'?'#a03a2a':'#1a1a2a';
+      ctx.fillRect(sx-2*z,baseY-42*z*big,4*z,8*z*big)}
+    /* štít a zbraň */
+    ctx.strokeStyle='#d8d8d8';ctx.lineWidth=2.4*z;
+    const wx=sx+u.face*9*z*big,wy=baseY-19*z*big;
+    if(d.cls==='spear'||u.type==='chief'){
+      ctx.beginPath();ctx.moveTo(wx,wy+10*z);ctx.lineTo(wx+u.face*4*z,wy-22*z*big);ctx.stroke();
+    }else if(d.cls==='archer'){
+      ctx.strokeStyle='#6b4a2a';
+      ctx.beginPath();ctx.arc(wx,wy,9*z,-1.25,1.25,u.face<0);ctx.stroke();
+    }else if(d.cls==='worker'){
+      ctx.beginPath();ctx.moveTo(wx,wy+6*z);ctx.lineTo(wx+u.face*7*z,wy-8*z);ctx.stroke();
+    }else if(d.cls!=='healer'){
+      ctx.beginPath();ctx.moveTo(wx,wy);ctx.lineTo(wx+u.face*9*z,wy-9*z);ctx.stroke();
+    }
+    if(u.type==='legionary'||u.type==='gaul'||u.type==='centurion'){
+      ctx.fillStyle=u.side==='player'?'#a03a2a':'#2a4a6b';
+      ctx.fillRect(sx-u.face*11*z*big-3*z,baseY-25*z*big,6*z,15*z*big);
+      ctx.strokeStyle=trim;ctx.lineWidth=1.4*z;
+      ctx.strokeRect(sx-u.face*11*z*big-3*z,baseY-25*z*big,6*z,15*z*big);
+    }
+    if(u.carryAmt>0){ctx.font=`${11*z}px serif`;ctx.textAlign='center';
+      ctx.fillText(RES_ICON[u.carry]||'',sx,baseY-38*z*big)}
+  }
+  if(u.hp<u.maxHp){
+    const w=26*z*big,x=sx-w/2,y=sy-46*z*big;
+    ctx.fillStyle='#000a';ctx.fillRect(x,y,w,4*z);
+    ctx.fillStyle=u.side==='player'?'#7ed321':'#e74c3c';
+    ctx.fillRect(x,y,w*clamp(u.hp/u.maxHp,0,1),4*z);
+  }
+}
+function drawMinimap(){
+  if(!mctx)return;
+  const s=118/MAP;
+  mctx.fillStyle='#0d0a06';mctx.fillRect(0,0,118,118);
+  for(let y=0;y<MAP;y++)for(let x=0;x<MAP;x++){
+    if(!G.explored[y*MAP+x])continue;
+    mctx.fillStyle=G.visible[y*MAP+x]?'#4a6b35':'#2c3d24';
+    mctx.fillRect(x*s,y*s,s+1,s+1);
+  }
+  for(const b of G.buildings){
+    if(b.side==='enemy'&&!tileExplored(b.x,b.y))continue;
+    mctx.fillStyle=b.side==='player'?'#ffd97a':'#e74c3c';
+    mctx.fillRect(b.x*s,b.y*s,Math.max(3,b.w*s),Math.max(3,b.h*s));
+  }
+  for(const u of G.units){
+    if(u.side==='enemy'&&!tileVisible(u.x,u.y))continue;
+    mctx.fillStyle=u.side==='player'?'#fff2cc':'#ff6b5a';
+    mctx.fillRect(u.x*s-1,u.y*s-1,2.4,2.4);
+  }
+  const c=screenToWorld(W/2,H/2);
+  mctx.strokeStyle='#ffd97a';mctx.strokeRect(c.x*s-14,c.y*s-14,28,28);
+}
+
+/* ---------- UI ---------- */
+let mouseWorld=null,dragBox=null,panelTimer=0;
+const $=id=>typeof document!=='undefined'?document.getElementById(id):null;
+function toast(msg){
+  if(typeof document==='undefined')return;
+  const t=$('toast');if(!t)return;
+  t.textContent=msg;t.style.opacity=1;
+  clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,3400);
+}
+function showEnd(won){
+  if(typeof document==='undefined')return;
+  const o=$('overlay');if(!o)return;
+  o.querySelector('h1').textContent=won?'🏆 VICTORIA!':'💀 Kolonie padla';
+  o.querySelector('h2').textContent=won?'Náčelníkova síň hoří. Řím je spokojen.':'Galové a Germáni slaví na troskách.';
+  o.querySelector('p').innerHTML=
+    `Čas bitvy: <b>${Math.floor(G.t/60)}:${String(Math.floor(G.t%60)).padStart(2,'0')}</b> · `+
+    `doba: <b>${AGES[G.age].name}</b> · vlna: <b>${G.wave}</b><br>`+
+    `Zabití barbaři: <b>${G.kills}</b> · vlastní ztráty: <b>${G.losses}</b> · zásilky z Říma: <b>${G.shipments}</b>`;
+  o.querySelectorAll('p')[1].textContent='';o.querySelectorAll('p')[2].textContent='';
+  $('startBtn').textContent='🔄 Hrát znovu';
+  o.classList.remove('hidden');
+}
+function actionBtn(label,sub,fn,disabled,hot){
+  const b=document.createElement('button');
+  b.innerHTML=label+(sub?`<small>${sub}</small>`:'');
+  b.disabled=!!disabled;if(hot)b.className='hot';
+  b.onclick=()=>{fn()};
+  return b;
+}
+function refreshPanel(){
+  if(typeof document==='undefined'||!G)return;
+  const info=$('selInfo'),act=$('actions');
+  if(!info||!act)return;
+  act.innerHTML='';
+  const sel=[...G.selected].map(byId).filter(e=>e&&!e.dead);
+  /* globální akce */
+  act.appendChild(actionBtn('⚔️ Armáda','vybrat vojáky',selectArmy));
+  act.appendChild(actionBtn('🔥 Útok','na tábor barbarů',armyAttack));
+  act.appendChild(actionBtn('🛡️ Obrana','kolem radnice',armyDefend));
+  act.appendChild(actionBtn(G.paused?'▶️ Pokračovat':'⏸️ Pauza','',()=>{
+    G.paused=!G.paused;refreshPanel()}));
+  act.appendChild(actionBtn('⏩ ×'+G.speed,'rychlost hry',()=>{
+    G.speed=G.speed>=3?1:G.speed+1;refreshPanel()}));
+  if(shipmentReady()){
+    for(const s of SHIPMENTS)
+      act.appendChild(actionBtn(s.icon+' '+s.name,s.desc,()=>takeShipment(s.id),false,true));
+  }
+  if(!sel.length){
+    info.innerHTML='<span class="nm">Vicus Bellum</span><br>Vyber jednotku nebo budovu. Vesničan staví budovy.';
+    return;
+  }
+  const first=sel[0];
+  if(sel.length>1){
+    const counts={};
+    for(const e of sel)if(e.kind==='unit')counts[e.type]=(counts[e.type]||0)+1;
+    info.innerHTML='<span class="nm">Oddíl ('+sel.length+')</span><br>'+
+      Object.entries(counts).map(([t,n])=>UNITS[t].icon+' '+UNITS[t].name+' ×'+n).join('<br>');
+  }else if(first.kind==='unit'){
+    const d=UNITS[first.type];
+    info.innerHTML=`<span class="nm">${d.icon} ${d.name}</span><br>HP ${Math.ceil(first.hp)}/${Math.round(first.maxHp)}`+
+      (d.dmg?` · škoda ${d.dmg}`:'')+`<br>${d.desc||''}`;
+  }else{
+    const d=BUILDINGS[first.type];
+    info.innerHTML=`<span class="nm">${d.icon} ${d.name}</span><br>HP ${Math.ceil(first.hp)}/${Math.round(first.maxHp)}`+
+      (first.built<1?` · stavba ${Math.floor(first.built*100)} %`:'')+
+      (first.queue.length?` · fronta ${first.queue.length}`:'')+`<br>${d.desc||''}`;
+  }
+  /* akce podle výběru */
+  const worker=sel.find(e=>e.kind==='unit'&&e.side==='player'&&UNITS[e.type].cls==='worker');
+  if(worker){
+    for(const[type,d]of Object.entries(BUILDINGS)){
+      if(d.age===undefined||!d.cost||!Object.keys(d.cost).length)continue;
+      if(type==='chiefHall'||type==='tent'||type==='barbTower')continue;
+      const locked=G.age<d.age;
+      act.appendChild(actionBtn(d.icon+' '+d.name,
+        locked?'od doby '+AGES[d.age].name:costStr(d.cost),
+        ()=>{G.placing=type;toast('Klepni na mapu, kam postavit: '+d.name)},
+        locked||!canAfford(d.cost)));
+    }
+  }
+  const building=sel.find(e=>e.kind==='building'&&e.side==='player'&&e.built>=1);
+  if(building){
+    for(const[type,d]of Object.entries(UNITS)){
+      if(d.from!==building.type)continue;
+      const locked=G.age<d.age;
+      act.appendChild(actionBtn(d.icon+' '+d.name,
+        locked?'od doby '+AGES[d.age].name:costStr(d.cost)+' · pop '+d.pop,
+        ()=>trainUnit(building,type),
+        locked||!canAfford(d.cost)||popUsed()+d.pop>popCap()));
+    }
+    if(building.type==='tc'){
+      if(G.age<3){
+        const c=AGES[G.age+1].cost;
+        act.appendChild(actionBtn('🏛️ Postup: '+AGES[G.age+1].name,
+          building.ageUp>0?'probíhá… '+Math.ceil(building.ageUp)+' s':costStr(c),
+          advanceAge,building.ageUp>0||!canAfford(c),true));
+      }
+      for(const[id,t]of Object.entries(TECHS)){
+        if(G.techs[id])continue;
+        const locked=G.age<t.age;
+        act.appendChild(actionBtn(t.icon+' '+t.name,
+          locked?'od doby '+AGES[t.age].name:costStr(t.cost)+' · '+t.desc,
+          ()=>researchTech(id),locked||!canAfford(t.cost)));
+      }
+    }
+  }
+}
+function updateHud(){
+  if(typeof document==='undefined'||!G)return;
+  $('rFood').textContent=fmt(G.res.food);
+  $('rWood').textContent=fmt(G.res.wood);
+  $('rStone').textContent=fmt(G.res.stone);
+  $('rGold').textContent=fmt(G.res.gold);
+  $('rPop').textContent=popUsed()+'/'+popCap();
+  $('age').textContent=AGES[G.age].name;
+  const s=seasonInfo();
+  $('season').textContent=s.icon+' '+s.name;
+  $('rome').textContent='🏛 Řím '+Math.min(100,Math.floor(G.xp))+'/100';
+  const left=Math.max(0,Math.ceil(G.nextWave-G.t));
+  $('wave').textContent=G.over?'':'⚔️ vlna '+(G.wave+1)+' za '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+}
+
+/* ---------- zvuk ---------- */
+let audioCtx=null,lastSfx=0;
+function sfx(kind){
+  if(typeof window==='undefined'||!G||!G.started)return;
+  const now=performance.now();
+  if(kind==='hit'&&now-lastSfx<140)return;
+  lastSfx=now;
+  try{
+    audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();
+    const t=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.connect(g);g.connect(audioCtx.destination);
+    const conf={click:[660,.05,'sine',.04],order:[440,.07,'sine',.05],build:[220,.12,'triangle',.07],
+      hit:[120,.06,'square',.025],shoot:[880,.05,'sawtooth',.02],fall:[90,.18,'triangle',.06],
+      horn:[196,.45,'sawtooth',.09]}[kind]||[440,.05,'sine',.04];
+    o.frequency.setValueAtTime(conf[0],t);
+    if(kind==='horn')o.frequency.linearRampToValueAtTime(294,t+.4);
+    o.type=conf[2];
+    g.gain.setValueAtTime(conf[3],t);
+    g.gain.exponentialRampToValueAtTime(.0001,t+conf[1]);
+    o.start(t);o.stop(t+conf[1]+.02);
+  }catch(e){/* zvuk je bonus */}
+}
+
+/* ---------- vstup ---------- */
+function hitTest(wx,wy){
+  let best=null,bd=1e9;
+  for(const u of G.units){
+    if(u.dead)continue;
+    if(u.side==='enemy'&&!tileVisible(u.x,u.y))continue;
+    const d=Math.hypot(u.x-wx,u.y-wy);
+    if(d<.75&&d<bd){bd=d;best=u}
+  }
+  if(best)return best;
+  for(const b of G.buildings){
+    if(b.dead)continue;
+    if(b.side==='enemy'&&!tileExplored(b.x+b.w/2,b.y+b.h/2))continue;
+    if(wx>=b.x&&wx<b.x+b.w&&wy>=b.y&&wy<b.y+b.h)return b;
+  }
+  for(const n of G.nodes){
+    if(n.amt>0&&Math.hypot(n.x-wx,n.y-wy)<.8&&tileExplored(n.x,n.y))return n;
+  }
+  return null;
+}
+function initUI(){
+  canvas=$('game');ctx=canvas.getContext('2d');
+  mini=$('minimap');mctx=mini.getContext('2d');
+  const resize=()=>{
+    const dpr=Math.min(2,window.devicePixelRatio||1);
+    W=window.innerWidth;H=window.innerHeight;
+    canvas.width=W*dpr;canvas.height=H*dpr;
+    canvas.style.width=W+'px';canvas.style.height=H+'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  };
+  window.addEventListener('resize',resize);resize();
+  newGame();
+  G.cam.zoom=W<640?.72:1;
+  refreshPanel();updateHud();
+  $('startBtn').onclick=()=>{
+    if(G.over){newGame();G.cam.zoom=W<640?.72:1;refreshPanel()}
+    G.started=true;$('overlay').classList.add('hidden');sfx('horn');
+    toast('🌾 Pošli vesničany těžit. První vlna barbarů přijde asi za 4 minuty.');
+  };
+  const pointers=new Map();
+  let downAt=null,downPos=null,panning=false,lastPan=null,pinchDist=0,boxStart=null;
+  canvas.addEventListener('contextmenu',e=>e.preventDefault());
+  canvas.addEventListener('pointerdown',e=>{
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pointers.size===2){
+      const p=[...pointers.values()];
+      pinchDist=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);panning=true;dragBox=null;return;
+    }
+    downAt=performance.now();downPos={x:e.clientX,y:e.clientY};
+    lastPan={x:e.clientX,y:e.clientY};panning=false;
+    if(e.pointerType==='mouse'&&e.button===0)boxStart={x:e.clientX,y:e.clientY};
+    if(e.pointerType==='mouse'&&e.button===1)panning=true;
+  });
+  canvas.addEventListener('pointermove',e=>{
+    mouseWorld=screenToWorld(e.clientX,e.clientY);
+    if(!pointers.has(e.pointerId))return;
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pointers.size===2){
+      const p=[...pointers.values()];
+      const d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
+      if(pinchDist>0)G.cam.zoom=clamp(G.cam.zoom*d/pinchDist,.42,1.9);
+      pinchDist=d;return;
+    }
+    if(!downPos)return;
+    const dx=e.clientX-downPos.x,dy=e.clientY-downPos.y;
+    if(Math.hypot(dx,dy)>14){
+      if(e.pointerType==='mouse'&&e.buttons===1&&boxStart&&!e.shiftKey){
+        dragBox={x0:boxStart.x,y0:boxStart.y,x1:e.clientX,y1:e.clientY};
+      }else{
+        panning=true;dragBox=null;
+        G.cam.x-=(e.clientX-lastPan.x)/G.cam.zoom;
+        G.cam.y-=(e.clientY-lastPan.y)/G.cam.zoom;
+      }
+    }
+    lastPan={x:e.clientX,y:e.clientY};
+  });
+  canvas.addEventListener('pointerup',e=>{
+    pointers.delete(e.pointerId);
+    const wasBox=dragBox;dragBox=null;boxStart=null;
+    if(panning&&performance.now()-downAt>220){panning=false;downPos=null;return}
+    panning=false;
+    if(!G.started||G.over)return;
+    const w=screenToWorld(e.clientX,e.clientY);
+    if(G.placing){
+      if(placeBuilding(G.placing,w.x,w.y))G.placing=null;
+      downPos=null;return;
+    }
+    if(wasBox){
+      const x0=Math.min(wasBox.x0,wasBox.x1),x1=Math.max(wasBox.x0,wasBox.x1);
+      const y0=Math.min(wasBox.y0,wasBox.y1),y1=Math.max(wasBox.y0,wasBox.y1);
+      const ids=G.units.filter(u=>u.side==='player'&&!u.dead).filter(u=>{
+        const[sx,sy]=worldToScreen(u.x,u.y);return sx>=x0&&sx<=x1&&sy>=y0&&sy<=y1;
+      }).map(u=>u.id);
+      if(ids.length){G.selected=new Set(ids);sfx('click');refreshPanel()}
+      downPos=null;return;
+    }
+    const hit=hitTest(w.x,w.y);
+    const isCommand=e.pointerType==='mouse'&&e.button===2;
+    if(isCommand){
+      commandSelected(w.x,w.y,hit);
+    }else if(hit&&(hit.side==='player')){
+      G.selected=new Set([hit.id]);sfx('click');refreshPanel();
+    }else if(G.selected.size&&[...G.selected].some(id=>{const u=byId(id);return u&&u.kind==='unit'&&u.side==='player'})){
+      commandSelected(w.x,w.y,hit);
+    }else if(hit){
+      G.selected=new Set([hit.id]);refreshPanel();
+    }else{
+      G.selected.clear();refreshPanel();
+    }
+    downPos=null;
+  });
+  canvas.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);dragBox=null;panning=false});
+  canvas.addEventListener('wheel',e=>{
+    e.preventDefault();
+    G.cam.zoom=clamp(G.cam.zoom*(e.deltaY<0?1.12:.89),.42,1.9);
+  },{passive:false});
+  mini.addEventListener('pointerdown',e=>{
+    const r=mini.getBoundingClientRect();
+    centerOn((e.clientX-r.left)/r.width*MAP,(e.clientY-r.top)/r.height*MAP);
+  });
+  window.addEventListener('keydown',e=>{
+    if(!G.started)return;
+    const k=e.key.toLowerCase();
+    if(k==='a')selectArmy();
+    else if(k==='h'){const tc=G.buildings.find(b=>b.type==='tc');if(tc)centerOn(tc.x+1.5,tc.y+1.5)}
+    else if(k===' '){e.preventDefault();G.paused=!G.paused;refreshPanel()}
+    else if(k==='escape'){G.placing=null;G.selected.clear();refreshPanel()}
+    else if(k==='arrowleft')G.cam.x-=60;
+    else if(k==='arrowright')G.cam.x+=60;
+    else if(k==='arrowup')G.cam.y-=40;
+    else if(k==='arrowdown')G.cam.y+=40;
+  });
+  let last=performance.now();
+  const frame=now=>{
+    const dt=Math.min(.05,(now-last)/1000);last=now;
+    if(G.started&&!G.over){
+      const steps=G.speed;
+      for(let i=0;i<steps;i++)step(dt);
+      panelTimer-=dt;
+      if(panelTimer<=0){panelTimer=1.2;updateHud();
+        /* obnovit dostupnost tlačítek bez rušení výběru */
+        if(document.activeElement&&document.activeElement.tagName!=='BUTTON')refreshPanel();
+      }
+      updateHud();
+    }
+    draw();
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+if(typeof document!=='undefined'&&document.getElementById('game'))initUI();
+globalThis.VB={newGame,step,UNITS,BUILDINGS,AGES,TECHS,SHIPMENTS,orderMove,orderAttack,orderGather,
+  trainUnit,placeBuilding,advanceAge,researchTech,takeShipment,spawnWave,popUsed,popCap,
+  get G(){return G}};
+</script>
+</body>
+</html>

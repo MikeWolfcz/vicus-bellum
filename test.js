@@ -317,13 +317,77 @@ const backB=VB.placeBuilding('house',18,32);
 const frontB=VB.placeBuilding('tower',20,34);
 ok('při překryvu střechy vyhrává přední budova',!!backB&&!!frontB&&VB.hitTest(backB.x+1.2,backB.y+1.2)===frontB);
 
-/* 13. Kolo 2: římský kamenný most — výška a hloubkové řazení */
+/* 13. Kolo 2/3: římský kamenný most — výška, hloubkové řazení a návaznost cesty */
 G=VB.newGame();
 ok('bridgeLift je 0 mimo most',VB.bridgeLift(10,41)===0&&VB.bridgeLift(40,10)===0);
-const midLift=VB.bridgeLift(26.15,25.15);
-const rampLift=VB.bridgeLift(24.7,26.6);
-ok('bridgeLift roste na nájezdu a vrcholí nad oblouky ('+Math.round(midLift)+' px)',rampLift>0&&rampLift<midLift&&midLift>16);
-ok('jednotka na mostě se hloubkově řadí mezi oba parapety',VB.BRIDGE.deckS0<(26.15+25.15)&&(26.15+25.15)<VB.BRIDGE.deckS1);
+const midLift=VB.bridgeLift(26.0,25.5);
+const rampLiftS=VB.bridgeLift(26.0,27.5);
+const rampLiftN=VB.bridgeLift(26.0,23.5);
+ok('bridgeLift roste na obou nájezdech a vrcholí nad oblouky ('+Math.round(midLift)+' px)',
+  rampLiftS>0&&rampLiftN>0&&rampLiftS<midLift&&rampLiftN<midLift&&midLift>16);
+const unitDepth=26.0+25.5;
+ok('jednotka na mostě se hloubkově řadí mezi oba parapety',
+  (VB.BRIDGE.x0-0.05+25.5)<unitDepth&&unitDepth<(VB.BRIDGE.x1+0.05+25.5));
+ok('cesta plynule navazuje na oba nájezdy mostu',
+  VB.isPath(25,28)&&VB.isPath(26,28)&&VB.isPath(25,22)&&VB.isPath(26,22));
+
+/* 13b. Kolo 3: uzavřený barbarský tábor, brána, breach AI, sousedství hradeb */
+G=VB.newGame();
+const campGates=G.buildings.filter(b=>b.side==='enemy'&&b.type==='gate');
+ok('nepřátelský tábor má palisádu kolem dokola a bránu',
+  campGates.length===2&&G.buildings.filter(b=>b.side==='enemy'&&b.type==='wall').length>=48);
+const pPlayerIntoCamp=VB.findPath(41.5,19.5,42.5,8.5,false,'player',false);
+const pEnemyOutCamp=VB.findPath(42.5,10.5,41.5,19.5,false,'enemy',false);
+ok('hráč nemá volnou cestu do tábora bez boje s hradbou/bránou',pPlayerIntoCamp===null);
+ok('barbaři projdou vlastní bránou z tábora ven',!!pEnemyOutCamp&&pEnemyOutCamp.length>0);
+/* attack-move hráče do tábora narazí na hradbu/bránu a musí ji prorazit */
+const wallHpSum=()=>G.buildings.filter(b=>b.side==='enemy'&&(b.type==='wall'||b.type==='gate')&&!b.dead).reduce((s,b)=>s+b.hp,0);
+const campWalls0=wallHpSum();
+const campCount0=G.buildings.filter(b=>b.side==='enemy'&&(b.type==='wall'||b.type==='gate')&&!b.dead).length;
+G.units.filter(u=>u.side==='enemy').forEach(u=>{u.dead=true;G.byIdMap.delete(u.id)});
+G.units=G.units.filter(u=>!u.dead);
+G.buildings.filter(b=>b.side==='enemy'&&b.type==='barbTower').forEach(b=>{b.dead=true;G.byIdMap.delete(b.id)});
+const breachLeg=makeTmp('legionary','player',41.5,18.5);
+breachLeg.hp=400;breachLeg.maxHp=400;
+G.units.push(breachLeg);G.byIdMap.set(breachLeg.id,breachLeg);
+VB.orderMove(breachLeg,42.5,10.5,true);
+sim(8);
+ok('hráčova jednotka při attack-move musí bojovat s hradbou/bránou tábora',wallHpSum()<campWalls0&&breachLeg.y>15);
+sim(60);
+ok('hráčova jednotka po proražení hradby/brány projde do tábora',
+  G.buildings.filter(b=>b.side==='enemy'&&(b.type==='wall'||b.type==='gate')&&!b.dead).length<campCount0&&breachLeg.y<15);
+/* barbarská vlna se z tábora dostane ven */
+G=VB.newGame();
+VB.spawnWave();
+sim(18);
+const exitedWave=G.units.filter(u=>u.side==='enemy'&&u.order==='attackMove'&&u.y>16);
+ok('barbarská vlna se z uzavřeného tábora dostane ven ('+exitedWave.length+')',exitedWave.length>=3);
+/* wallNeighbors správně pozná rovný úsek X/Y, roh, konec, T i křížení */
+G=VB.newGame();
+G.buildings=[];G.byIdMap.clear();
+const mkW=(x,y)=>{const b={id:9500+x*100+y,kind:'building',type:'wall',side:'player',x,y,w:1,h:1,hp:480,maxHp:480,built:1,queue:[],cool:0,rally:null,dead:false,ageUp:0};G.buildings.push(b);G.byIdMap.set(b.id,b);return b};
+const wCross=mkW(10,10);mkW(10,9);mkW(11,10);mkW(10,11);mkW(9,10);
+const wCorner=mkW(20,20);mkW(21,20);mkW(20,21);
+const wLineX=mkW(22,20);
+const wEnd=mkW(20,22);
+const wLineY=mkW(20,21);
+const wT=mkW(30,30);mkW(29,30);mkW(31,30);mkW(30,31);
+ok('wallNeighbors rozpozná křížení, roh, rovné úseky, konec i T',
+  VB.wallNeighbors(wCross).mask===15&&
+  VB.wallNeighbors(wCorner).mask===6&&
+  VB.wallNeighbors(wLineX).W&&!VB.wallNeighbors(wLineX).N&&!VB.wallNeighbors(wLineX).S&&
+  VB.wallNeighbors(wEnd).N&&!VB.wallNeighbors(wEnd).S&&!VB.wallNeighbors(wEnd).E&&!VB.wallNeighbors(wEnd).W&&
+  VB.wallNeighbors(wLineY).N&&VB.wallNeighbors(wLineY).S&&
+  VB.wallNeighbors(wT).mask===14);
+
+/* 13c. Kolo 3: suroviny mimo cestu, most, brody a vodu */
+G=VB.newGame();
+const nodesOnPath=G.nodes.filter(n=>n.kind!=='sheep'&&(VB.isPath(n.tx,n.ty)||VB.isBridge(n.tx,n.ty)||VB.isWater(n.tx,n.ty)));
+const treesAdjPath=G.nodes.filter(n=>n.kind==='tree'&&VB.nearPath(n.tx,n.ty));
+const startTrees=G.nodes.filter(n=>n.kind==='tree'&&Math.hypot(n.x-10,n.y-41)<12);
+ok('žádný uzel suroviny neleží na cestě, mostě, brodu ani vodě',nodesOnPath.length===0);
+ok('žádný strom nestojí těsně vedle cesty a u startu je dost dřeva ('+startTrees.length+')',
+  treesAdjPath.length===0&&startTrees.length>=15);
 
 /* 14. Kolo 2: boj víc jednotek proti jednomu cíli (obklíčení + střelci) */
 const runCombatTest=(nLeg,nArch)=>{

@@ -200,18 +200,30 @@ const controlGroups=[null,new Set(),new Set(),new Set(),new Set()];
 const terrainAt=(x,y)=>G?G.terrain[clamp(Math.floor(y),0,MAP-1)*MAP+clamp(Math.floor(x),0,MAP-1)]:0;
 const isWater=(x,y)=>terrainAt(x,y)===1;
 const isBridge=(x,y)=>{const t=terrainAt(x,y);return t===2||t===3};
-const BRIDGE={sMin:49,sMax:52,uMin:-1,uMax:3,deckS0:49.3,deckS1:53.3,uWater0:-0.6,uWater1:2.6,uRampL:-2.1,uRampR:4.1,liftMax:16};
-function bridgeDeckUp(u){
-  if(u<=BRIDGE.uRampL||u>=BRIDGE.uRampR)return 0;
-  if(u<BRIDGE.uWater0)return BRIDGE.liftMax*(u-BRIDGE.uRampL)/(BRIDGE.uWater0-BRIDGE.uRampL);
-  if(u>BRIDGE.uWater1)return BRIDGE.liftMax*(BRIDGE.uRampR-u)/(BRIDGE.uRampR-BRIDGE.uWater1);
-  return BRIDGE.liftMax+4*Math.sin(((u-BRIDGE.uWater0)/(BRIDGE.uWater1-BRIDGE.uWater0))*Math.PI);
+const BRIDGE={x0:25,x1:27,yRampN:23,yWaterN:24,yWaterS:27,yRampS:28,liftMax:16,archExtra:4};
+function bridgeDeckUp(y){
+  if(y<=BRIDGE.yRampN||y>=BRIDGE.yRampS)return 0;
+  if(y<BRIDGE.yWaterN)return BRIDGE.liftMax*(y-BRIDGE.yRampN)/(BRIDGE.yWaterN-BRIDGE.yRampN);
+  if(y>BRIDGE.yWaterS)return BRIDGE.liftMax*(BRIDGE.yRampS-y)/(BRIDGE.yRampS-BRIDGE.yWaterS);
+  return BRIDGE.liftMax+BRIDGE.archExtra*Math.sin(((y-BRIDGE.yWaterN)/(BRIDGE.yWaterS-BRIDGE.yWaterN))*Math.PI);
 }
 function bridgeLift(x,y){
-  const s=x+y,u=x-y;
-  if(s<BRIDGE.deckS0-.35||s>BRIDGE.deckS1+.35||u<BRIDGE.uRampL||u>BRIDGE.uRampR)return 0;
-  const edgeFade=Math.min(1,(s-(BRIDGE.deckS0-.35))/.35,((BRIDGE.deckS1+.35)-s)/.35);
-  return bridgeDeckUp(u)*Math.max(0,edgeFade);
+  if(x<BRIDGE.x0-.25||x>BRIDGE.x1+.25||y<=BRIDGE.yRampN||y>=BRIDGE.yRampS)return 0;
+  const edgeFade=Math.min(1,(x-(BRIDGE.x0-.25))/.25,((BRIDGE.x1+.25)-x)/.25);
+  return bridgeDeckUp(y)*Math.max(0,edgeFade);
+}
+function isPath(x,y){
+  x=Math.floor(x);y=Math.floor(y);
+  return (y===41&&x>=10&&x<=25)||
+    (x===25&&y>=28&&y<=41)||(x===26&&y===28)||
+    (x===25&&y===22)||(y===22&&x>=26&&x<=38)||
+    (x===38&&y>=17&&y<=22)||(y===17&&x>=38&&x<=41)||
+    (x===41&&y>=15&&y<=17)||(x===42&&y>=15&&y<=16);
+}
+function nearPath(x,y){
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)
+    if(isPath(x+dx,y+dy))return true;
+  return false;
 }
 /* 8 izometrických směrů -> [sloupec v 5snímkovém pruhu, zrcadlitX]
    0=S, 1=SE, 2=E, 3=NE, 4=N, 5=NW, 6=W, 7=SW */
@@ -250,7 +262,15 @@ function newGame(){
   addBuilding('tent','enemy',38,11,true);addBuilding('tent','enemy',45,11,true);
   addBuilding('tent','enemy',44,4,true);addBuilding('tent','enemy',37,5,true);
   addBuilding('barbTower','enemy',38,14,true);addBuilding('barbTower','enemy',46,8,true);
-  for(let x=36;x<=47;x++)if(x!==41&&x!==42)addBuilding('wall','enemy',x,15,true);
+  for(let x=35;x<=48;x++){
+    addBuilding('wall','enemy',x,2,true);
+    if(x===41||x===42)addBuilding('gate','enemy',x,15,true);
+    else addBuilding('wall','enemy',x,15,true);
+  }
+  for(let y=3;y<=14;y++){
+    addBuilding('wall','enemy',35,y,true);
+    addBuilding('wall','enemy',48,y,true);
+  }
   const chief=addUnit('chief','enemy',42.5,11.5);chief.guard={x:42.5,y:11.5};
   const guards=[['gaul',40,13],['gaul',44,13],['germanSpear',39,12],['germanSpear',45,12],
     ['axeman',41,12],['barbArcher',43,10],['barbArcher',40,10],['berserk',42,13],['barbCavalry',46,13]];
@@ -265,9 +285,10 @@ function genRiver(){
   let prevRy=null;
   for(let x=0;x<MAP;x++){
     const raw=Math.round(x+Math.sin(x*0.16)*2.2);
-    /* uprostřed mapy řeku plynule srovnáme do koryta pod kamenným mostem (0 <= x-y <= 2) */
-    const blend=clamp(1-Math.abs(x-25.5)/4.5,0,1);
-    const ry=Math.round(raw*(1-blend)+(x-1)*blend);
+    /* uprostřed mapy řeku plynule srovnáme do rovného koryta pod kamenným mostem (y = 24..26) */
+    const distToChan=x<23?(23-x):(x>28?(x-28):0);
+    const blend=clamp(1-distToChan/4,0,1);
+    const ry=Math.round(raw*(1-blend)+24*blend);
     const mark=yy=>{
       if(yy>=0&&yy<MAP)t[yy*MAP+x]=1;
       if(yy+1>=0&&yy+1<MAP)t[(yy+1)*MAP+x]=1;
@@ -279,20 +300,21 @@ function genRiver(){
     }
     prevRy=ry;
   }
-  /* čisté 3dlaždicové koryto pod kamenným mostem (46 <= x+y <= 56, 0 <= x-y <= 2) */
-  for(let y=0;y<MAP;y++)for(let x=0;x<MAP;x++){
-    const s=x+y,u=x-y;
-    if(s>=46&&s<=56&&u>=0&&u<=2)t[y*MAP+x]=1;
+  /* čisté 3dlaždicové koryto pod kamenným mostem (x = 23..28, y = 24..26) */
+  for(let y=BRIDGE.yWaterN;y<BRIDGE.yWaterS;y++)
+    for(let x=23;x<=28;x++)t[y*MAP+x]=1;
+  /* zajistíme čisté nájezdy a návaznost cesty na obou březích */
+  for(let x=BRIDGE.x0;x<BRIDGE.x1;x++){
+    if(t[22*MAP+x]===1)t[22*MAP+x]=0;
+    if(t[28*MAP+x]===1)t[28*MAP+x]=0;
   }
-  /* 3 přechody: římský kamenný most uprostřed + 2 brody po stranách */
+  /* 3 přechody: římský kamenný most uprostřed (2×5) + 2 brody po stranách */
   const carve=(x0,x1,y0,y1,kind)=>{
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)
       if(x>=0&&y>=0&&x<MAP&&y<MAP&&t[y*MAP+x]===1)t[y*MAP+x]=kind;
   };
-  for(let y=0;y<MAP;y++)for(let x=0;x<MAP;x++){
-    const s=x+y,u=x-y;
-    if(s>=BRIDGE.sMin&&s<=BRIDGE.sMax&&u>=BRIDGE.uMin&&u<=BRIDGE.uMax)t[y*MAP+x]=3;
-  }
+  for(let y=BRIDGE.yRampN;y<BRIDGE.yRampS;y++)
+    for(let x=BRIDGE.x0;x<BRIDGE.x1;x++)t[y*MAP+x]=3;
   carve(11,13,10,16,2); /* severní brod */
   carve(37,39,35,41,2); /* jižní brod */
 }
@@ -319,7 +341,8 @@ function genMap(){
   genRiver();
   const node=(kind,x,y,amt)=>{
     if(x<1||y<1||x>=MAP-1||y>=MAP-1)return;
-    if(G.terrain[y*MAP+x]!==0||nearBridge(x,y))return;
+    if(G.terrain[y*MAP+x]!==0||nearBridge(x,y)||isPath(x,y))return;
+    if(kind==='tree'&&nearPath(x,y))return;
     if(G.nodes.some(n=>Math.abs(n.x-(x+.5))<1&&Math.abs(n.y-(y+.5))<1))return;
     const n={id:nextId++,kind,x:x+.5,y:y+.5,tx:x,ty:y,amt};
     G.nodes.push(n);G.byIdMap.set(n.id,n);
@@ -865,6 +888,13 @@ function kill(e,attacker){
   }else{
     if(e.side==='enemy')gainXp(e.type==='tent'?30:25);
     G.selected.delete(e.id);
+    if(WALL_TYPES.has(e.type)){
+      for(const o of G.units){
+        if(!o.dead&&o.side!==e.side&&o.breaching){
+          o.breaching=false;o.path=null;o.repathT=0;
+        }
+      }
+    }
     if(e.type==='chiefHall')endGame(true);
     if(e.type==='tc')endGame(false);
   }
@@ -1280,15 +1310,22 @@ function unitStep(u,dt){
       if(eb){fightTarget(u,eb,dt);return}
     }
     if(u.order==='attackMove'&&u.breaching){
-      const wall=nearestEnemyBuilding(u,Math.max(d.range,2.2),true);
-      if(wall){fightTarget(u,wall,dt);return}
+      if(!u.attackMove||!moveTo(u,u.attackMove.x,u.attackMove.y,false,false)){
+        const wall=nearestEnemyBuilding(u,Math.max(d.range,2.2),true);
+        if(wall){fightTarget(u,wall,dt);return}
+      }
     }
     const e=pickEnemyUnit(u,aggro,false);
     if(e){fightTarget(u,e,dt);return}
     if(u.order==='attackMove'){
+      if(!u.path||!u.path.length){
+        if(u.attackMove&&dist(u,u.attackMove)>1.2){
+          if(!moveTo(u,u.attackMove.x,u.attackMove.y,false,false))moveTo(u,u.attackMove.x,u.attackMove.y,false,true);
+        }
+      }
       if(!u.attackMove||dist(u,u.attackMove)>1.5){
         const eb=nearestEnemyBuilding(u,7,false);
-        if(eb){fightTarget(u,eb,dt);return}
+        if(eb&&(!WALL_TYPES.has(eb.type)||u.breaching)){fightTarget(u,eb,dt);return}
       }
     }
   }
@@ -1371,9 +1408,16 @@ function fightTarget(u,t,dt){
       }else{
         if(u.repathT<=0){
           u.repathT=.6;
-          if(!moveTo(u,c.x,c.y,t.kind==='building'?t:false,false)&&!moveTo(u,c.x,c.y,t.kind==='building'?t:false,true)){
-            const wall=nearestEnemyBuilding(u,2.4,true);
-            if(wall&&wall.id!==t.id){fightTarget(u,wall,dt);return}
+          if(!moveTo(u,c.x,c.y,t.kind==='building'?t:false,false)){
+            if(moveTo(u,c.x,c.y,t.kind==='building'?t:false,true)){
+              if(!WALL_TYPES.has(t.type)){
+                const wall=nearestEnemyBuilding(u,Math.max(d.range,2.2),true);
+                if(wall&&wall.id!==t.id){fightTarget(u,wall,dt);return}
+              }
+            }else{
+              const wall=nearestEnemyBuilding(u,2.4,true);
+              if(wall&&wall.id!==t.id){fightTarget(u,wall,dt);return}
+            }
           }
         }
         followPath(u,c.x,c.y,dt,t.kind==='building'?t:false);
@@ -1391,9 +1435,16 @@ function fightTarget(u,t,dt){
       }else{
         if(u.repathT<=0){
           u.repathT=.55;
-          if(!moveTo(u,slot.x,slot.y,false,false)&&!moveTo(u,slot.x,slot.y,false,true)){
-            const wall=nearestEnemyBuilding(u,2.4,true);
-            if(wall&&wall.id!==t.id){fightTarget(u,wall,dt);return}
+          if(!moveTo(u,slot.x,slot.y,false,false)){
+            if(moveTo(u,slot.x,slot.y,false,true)){
+              if(!WALL_TYPES.has(t.type)){
+                const wall=nearestEnemyBuilding(u,Math.max(d.range,2.2),true);
+                if(wall&&wall.id!==t.id){fightTarget(u,wall,dt);return}
+              }
+            }else{
+              const wall=nearestEnemyBuilding(u,2.4,true);
+              if(wall&&wall.id!==t.id){fightTarget(u,wall,dt);return}
+            }
           }
         }
         if(u.path&&u.path.length)followPath(u,slot.x,slot.y,dt,false);
@@ -1547,7 +1598,7 @@ function followPath(u,tx,ty,dt,adjacentOrBuilding){
         if(u.order==='move'&&dest&&Math.hypot(dest.x-u.x,dest.y-u.y)<=2.8){
           u.path=null;return;
         }
-        if(u.order==='attackMove'&&u.breaching){
+        if((u.order==='attackMove'||u.order==='attack')&&u.breaching){
           const wall=nearestEnemyBuilding(u,2.6,true);
           if(wall){fightTarget(u,wall,dt);return}
         }
@@ -1638,248 +1689,303 @@ function bridgeStatus(){
 }
 function drawRomanBridgeDeck(vis){
   const z=G.cam.zoom;
-  const bPt=(s,u,up)=>{const[px,py]=worldToScreen((s+u)/2,(s-u)/2);return[px,py-(up||0)*z]};
-  const{deckS0,deckS1,uWater0,uWater1,uRampL,uRampR}=BRIDGE;
-  const steps=24;
-  const a1L=-0.34,a1R=0.84,a2L=1.16,a2R=2.34;
-  const a1C=(a1L+a1R)/2,a1Rad=(a1R-a1L)/2;
-  const a2C=(a2L+a2R)/2,a2Rad=(a2R-a2L)/2;
+  const winter=seasonInfo().winter;
+  const bPt=(x,y,up)=>{const[px,py]=worldToScreen(x,y);return[px,py-(up||0)*z]};
+  const{x0,x1,yRampN,yWaterN,yWaterS,yRampS}=BRIDGE;
+  const a1N=24.16,a1S=25.34,a2N=25.66,a2S=26.84;
+  const a1C=(a1N+a1S)/2,a1R=(a1S-a1N)/2;
+  const a2C=(a2N+a2S)/2,a2R=(a2S-a2N)/2;
   const archH=13.5;
+  /* plně neprůhledná paleta (bez poloprůhlednosti v mlze) */
+  const wallCol=vis?'#a99b82':'#5f5648';
+  const wallShade=vis?'#877a65':'#4b4338';
+  const vaultCol=vis?'#202226':'#141517';
+  const vaultLine=vis?'#121316':'#0c0d0e';
+  const waterArch=winter?(vis?'#5a7888':'#2c3f4a'):(vis?'#1f4a63':'#132a38');
+  const mortarCol=vis?'#6a5f4c':'#3b352c';
+  const stoneLight=vis?'#d8cdb6':'#756d5e';
+  const stoneMid=vis?'#c7bca3':'#696152';
+  const stoneDark=vis?'#b3a68d':'#5b5346';
+  const curbCol=vis?'#d4c8b0':'#70685a';
+  const deckA=winter?(vis?'#c5c7c0':'#686a65'):(vis?'#c2b69e':'#665f52');
+  const deckB=winter?(vis?'#b8bbb3':'#5e615c'):(vis?'#b5a88e':'#5d564a');
+  const deckHi=winter?(vis?'#ced1ca':'#6e706b'):(vis?'#cabfa7':'#6d6658');
+  const apronCol=winter?(vis?'#adafa8':'#585a55'):(vis?'#a6967a':'#594f41');
   ctx.save();
-  ctx.globalAlpha=vis?1:.55;
-  /* temné stíny pod oblouky na hladině */
-  for(const[c,r]of[[a1C,a1Rad],[a2C,a2Rad]]){
-    const[lx,ly]=bPt(deckS1+.05,c-r,0),[rx,ry]=bPt(deckS1+.05,c+r,0);
-    ctx.fillStyle='#0a1a2466';
-    ctx.beginPath();ctx.ellipse((lx+rx)/2,ly+2*z,(rx-lx)*.52,6*z,0,0,7);ctx.fill();
-  }
-  /* klenby (vnitřní stíněná strana oblouků pod mostovkou) */
-  for(const[c,r]of[[a1C,a1Rad],[a2C,a2Rad]]){
-    ctx.fillStyle='#242628';
+  ctx.globalAlpha=1;
+  /* 1. Stín mostu na hladině řeky */
+  ctx.fillStyle='#0a182277';
+  ctx.beginPath();
+  ctx.moveTo(...bPt(x0,yWaterN,0));
+  ctx.lineTo(...bPt(x1+.42,yWaterN,0));
+  ctx.lineTo(...bPt(x1+.42,yWaterS,0));
+  ctx.lineTo(...bPt(x0,yWaterS,0));
+  ctx.closePath();ctx.fill();
+  /* 2. Hladina pod oblouky a 3D klenby (hloubka směrem k x0) */
+  for(const[c,r]of[[a1C,a1R],[a2C,a2R]]){
+    /* temná vnitřní stěna klenby */
+    ctx.fillStyle=vaultCol;
+    ctx.beginPath();
+    ctx.moveTo(...bPt(x1,c-r,0));
+    for(let i=0;i<=14;i++){
+      const a=Math.PI-(i/14)*Math.PI;
+      ctx.lineTo(...bPt(x1,c+Math.cos(a)*r,Math.sin(a)*archH));
+    }
+    ctx.lineTo(...bPt(x1,c+r,0));
+    ctx.closePath();ctx.fill();
+    /* vodní hladina tekoucí skrz oblouk */
+    ctx.fillStyle=waterArch;
+    ctx.beginPath();
+    ctx.moveTo(...bPt(x0+.2,c-r*.95,0));
+    ctx.lineTo(...bPt(x1,c-r*.95,0));
+    ctx.lineTo(...bPt(x1,c+r*.95,0));
+    ctx.lineTo(...bPt(x0+.2,c+r*.95,0));
+    ctx.closePath();ctx.fill();
+    /* vnitřní žebro klenby v hloubce (naznačí 3D tunel) */
+    ctx.strokeStyle=vaultLine;ctx.lineWidth=Math.max(1,1.6*z);
     ctx.beginPath();
     for(let i=0;i<=12;i++){
-      const a=Math.PI-i/12*Math.PI;
-      const u=c+Math.cos(a)*r,up=Math.sin(a)*archH;
-      const[px,py]=bPt(deckS1,u,up);
-      i?ctx.lineTo(px,py):ctx.moveTo(px,py);
-    }
-    const[rBx,rBy]=bPt(deckS1,c+r,0),[lBx,lBy]=bPt(deckS1,c-r,0);
-    ctx.lineTo(rBx,rBy);
-    /* hladina uvnitř oblouku */
-    ctx.lineTo(lBx,lBy);
-    ctx.closePath();ctx.fill();
-    /* vodní hladina viditelná pod obloukem */
-    ctx.fillStyle=seasonInfo().winter?'#4b6878':'#1d4257';
-    ctx.beginPath();
-    for(let i=0;i<=10;i++){
-      const u=c-r+i/10*(r*2);
-      const[px,py]=bPt(deckS1-.35,u,0);
-      i?ctx.lineTo(px,py):ctx.moveTo(px,py);
-    }
-    ctx.lineTo(rBx,rBy);ctx.lineTo(lBx,lBy);ctx.closePath();ctx.fill();
-    /* zadní stěna klenby (hloubka 3D) */
-    ctx.strokeStyle='#151719';ctx.lineWidth=1.5*z;
-    ctx.beginPath();
-    for(let i=0;i<=10;i++){
-      const a=Math.PI-i/10*Math.PI;
-      const u=c+Math.cos(a)*r*.94,up=Math.sin(a)*(archH-1.5);
-      const[px,py]=bPt(deckS1-.35,u,up);
-      i?ctx.lineTo(px,py):ctx.moveTo(px,py);
+      const a=Math.PI-(i/12)*Math.PI;
+      const py=c+Math.cos(a)*r*.92,up=Math.sin(a)*(archH-1.2);
+      const[px,pyS]=bPt(x1-.55,py,up);
+      i?ctx.lineTo(px,pyS):ctx.moveTo(px,pyS);
     }
     ctx.stroke();
-  }
-  /* čelní kamenná zeď mostu s dvěma obloukovými otvory */
-  ctx.fillStyle='#a89b82';
-  ctx.beginPath();
-  for(let i=0;i<=steps;i++){
-    const u=uRampL+i/steps*(uRampR-uRampL);
-    const[px,py]=bPt(deckS1,u,bridgeDeckUp(u));
-    i?ctx.lineTo(px,py):ctx.moveTo(px,py);
-  }
-  ctx.lineTo(...bPt(deckS1,uRampR,0));
-  ctx.lineTo(...bPt(deckS1,a2R,0));
-  for(let i=0;i<=12;i++){
-    const a=i/12*Math.PI;
-    ctx.lineTo(...bPt(deckS1,a2C+Math.cos(a)*a2Rad,Math.sin(a)*archH));
-  }
-  ctx.lineTo(...bPt(deckS1,a2L,0));
-  ctx.lineTo(...bPt(deckS1,a1R,0));
-  for(let i=0;i<=12;i++){
-    const a=i/12*Math.PI;
-    ctx.lineTo(...bPt(deckS1,a1C+Math.cos(a)*a1Rad,Math.sin(a)*archH));
-  }
-  ctx.lineTo(...bPt(deckS1,a1L,0));
-  ctx.lineTo(...bPt(deckS1,uRampL,0));
-  ctx.closePath();ctx.fill();
-  /* vodorovné spáry kvádrového zdiva */
-  ctx.strokeStyle='#6e624e88';ctx.lineWidth=Math.max(1,1*z);
-  for(const rowUp of[4.5,9,13.5]){
-    for(const[u0,u1]of[[uRampL,uWater0],[uWater0,a1L],[a1R,a2L],[a2R,uWater1],[uWater1,uRampR]]){
-      if(bridgeDeckUp(u0)<rowUp&&bridgeDeckUp(u1)<rowUp)continue;
-      const ua=Math.max(u0,uRampL),ub=Math.min(u1,uRampR);
-      if(bridgeDeckUp((ua+ub)/2)<rowUp)continue;
-      ctx.beginPath();ctx.moveTo(...bPt(deckS1,ua,rowUp));ctx.lineTo(...bPt(deckS1,ub,rowUp));ctx.stroke();
+    /* odlesky vody uvnitř oblouku */
+    if(vis&&z>.5){
+      const off=Math.sin(G.t*2.1+c*3)*.12;
+      ctx.strokeStyle=winter?'#c8e0ee66':'#9fd7f055';ctx.lineWidth=Math.max(.9,1.2*z);
+      ctx.beginPath();
+      ctx.moveTo(...bPt(x1-.6,c+off,0));
+      ctx.lineTo(...bPt(x1-.05,c+off,0));
+      ctx.stroke();
     }
   }
-  /* nájezdy — mírně tmavší kamenné patky */
-  ctx.strokeStyle='#6a5e4c';ctx.lineWidth=Math.max(1,1.3*z);
+  /* 3. Boční kamenná zeď mostu na straně SE (x = x1) s dvěma obloukovými otvory */
+  ctx.fillStyle=wallCol;
   ctx.beginPath();
-  for(let i=0;i<=steps;i++){
-    const u=uRampL+i/steps*(uRampR-uRampL);
-    const[px,py]=bPt(deckS1,u,bridgeDeckUp(u));
-    i?ctx.lineTo(px,py):ctx.moveTo(px,py);
+  ctx.moveTo(...bPt(x1,yRampN,0));
+  for(let i=0;i<=24;i++){
+    const yy=yRampN+i/24*(yRampS-yRampN);
+    ctx.lineTo(...bPt(x1,yy,bridgeDeckUp(yy)));
   }
-  ctx.stroke();
-  /* klenáky (voussoirs) a klenák vrcholový (keystone) kolem obou oblouků */
-  for(const[c,r]of[[a1C,a1Rad],[a2C,a2Rad]]){
+  ctx.lineTo(...bPt(x1,yRampS,0));
+  ctx.lineTo(...bPt(x1,a2S,0));
+  for(let i=0;i<=14;i++){
+    const a=(i/14)*Math.PI;
+    ctx.lineTo(...bPt(x1,a2C+Math.cos(a)*a2R,Math.sin(a)*archH));
+  }
+  ctx.lineTo(...bPt(x1,a2N,0));
+  ctx.lineTo(...bPt(x1,a1S,0));
+  for(let i=0;i<=14;i++){
+    const a=(i/14)*Math.PI;
+    ctx.lineTo(...bPt(x1,a1C+Math.cos(a)*a1R,Math.sin(a)*archH));
+  }
+  ctx.lineTo(...bPt(x1,a1N,0));
+  ctx.closePath();ctx.fill();
+  ctx.strokeStyle=mortarCol;ctx.lineWidth=Math.max(1,1.1*z);ctx.stroke();
+  /* vodorovné spáry kvádrového zdiva na SE stěně */
+  ctx.strokeStyle=mortarCol;ctx.lineWidth=Math.max(.8,.9*z);
+  for(const rowUp of[4.5,9,13.5]){
+    for(const[ya,yb]of[[yRampN,yWaterN],[yWaterN,a1N],[a1S,a2N],[a2S,yWaterS],[yWaterS,yRampS]]){
+      if(bridgeDeckUp(ya)<rowUp&&bridgeDeckUp(yb)<rowUp)continue;
+      let start=null;
+      for(let i=0;i<=8;i++){
+        const yy=ya+i/8*(yb-ya);
+        if(bridgeDeckUp(yy)>=rowUp){if(start===null)start=yy}
+        else if(start!==null){
+          ctx.beginPath();ctx.moveTo(...bPt(x1,start,rowUp));ctx.lineTo(...bPt(x1,yy,rowUp));ctx.stroke();
+          start=null;
+        }
+      }
+      if(start!==null){
+        ctx.beginPath();ctx.moveTo(...bPt(x1,start,rowUp));ctx.lineTo(...bPt(x1,yb,rowUp));ctx.stroke();
+      }
+    }
+  }
+  /* klenáky (voussoirs) a vrcholový klenák (keystone) kolem obou oblouků */
+  for(const[c,r]of[[a1C,a1R],[a2C,a2R]]){
     const nV=11;
     for(let i=0;i<nV;i++){
       const a0=Math.PI-(i/nV)*Math.PI,a1=Math.PI-((i+1)/nV)*Math.PI;
       const isKey=i===5;
-      const rout=isKey?r+.13:r+.09,hout=isKey?archH+3.6:archH+2.6;
-      ctx.fillStyle=isKey?'#d8cdb6':(i%2?'#c7bca3':'#b3a68d');
+      const rout=isKey?r+.11:r+.075,hout=isKey?archH+3.4:archH+2.4;
+      ctx.fillStyle=isKey?stoneLight:(i%2?stoneMid:stoneDark);
       ctx.beginPath();
-      ctx.moveTo(...bPt(deckS1,c+Math.cos(a0)*r,Math.sin(a0)*archH));
-      ctx.lineTo(...bPt(deckS1,c+Math.cos(a0)*rout,Math.sin(a0)*hout));
-      ctx.lineTo(...bPt(deckS1,c+Math.cos(a1)*rout,Math.sin(a1)*hout));
-      ctx.lineTo(...bPt(deckS1,c+Math.cos(a1)*r,Math.sin(a1)*archH));
+      ctx.moveTo(...bPt(x1,c+Math.cos(a0)*r,Math.sin(a0)*archH));
+      ctx.lineTo(...bPt(x1,c+Math.cos(a0)*rout,Math.sin(a0)*hout));
+      ctx.lineTo(...bPt(x1,c+Math.cos(a1)*rout,Math.sin(a1)*hout));
+      ctx.lineTo(...bPt(x1,c+Math.cos(a1)*r,Math.sin(a1)*archH));
       ctx.closePath();ctx.fill();
-      ctx.strokeStyle='#6b604e88';ctx.lineWidth=Math.max(.8,.9*z);ctx.stroke();
+      ctx.strokeStyle=mortarCol;ctx.lineWidth=Math.max(.8,.9*z);ctx.stroke();
     }
   }
-  /* prostřední pilíř s vlnolamem (cutwater) a pobřežní opěry */
-  const drawPier=(u0,u1,prow)=>{
-    const pC=(u0+u1)/2;
-    ctx.fillStyle='#8c816d';
+  /* 4. Středový pilíř s vlnolamem (cutwater) a pobřežní opěry */
+  const drawPier=(yA,yB,prow,hTop)=>{
+    const yC=(yA+yB)/2;
+    /* stíněná SE strana vlnolamu */
+    ctx.fillStyle=wallShade;
     ctx.beginPath();
-    ctx.moveTo(...bPt(deckS1,u0,11));ctx.lineTo(...bPt(deckS1,u1,11));
-    ctx.lineTo(...bPt(deckS1,u1,0));ctx.lineTo(...bPt(deckS1+prow,pC,-1.5));
-    ctx.lineTo(...bPt(deckS1,u0,0));ctx.closePath();ctx.fill();
-    ctx.fillStyle='#a89b82';
-    ctx.beginPath();
-    ctx.moveTo(...bPt(deckS1,u0,11));ctx.lineTo(...bPt(deckS1+prow,pC,11));
-    ctx.lineTo(...bPt(deckS1+prow,pC,-1.5));ctx.lineTo(...bPt(deckS1,u0,0));
+    ctx.moveTo(...bPt(x1,yA,hTop));ctx.lineTo(...bPt(x1+prow,yC,hTop));
+    ctx.lineTo(...bPt(x1+prow,yC,-1.2));ctx.lineTo(...bPt(x1,yA,0));
     ctx.closePath();ctx.fill();
+    /* světlejší SW strana vlnolamu */
+    ctx.fillStyle=wallCol;
+    ctx.beginPath();
+    ctx.moveTo(...bPt(x1+prow,yC,hTop));ctx.lineTo(...bPt(x1,yB,hTop));
+    ctx.lineTo(...bPt(x1,yB,0));ctx.lineTo(...bPt(x1+prow,yC,-1.2));
+    ctx.closePath();ctx.fill();
+    ctx.strokeStyle=mortarCol;ctx.lineWidth=Math.max(.8,1*z);ctx.stroke();
     /* kamenná hlavice vlnolamu */
-    ctx.fillStyle='#cfc3ab';
+    ctx.fillStyle=stoneLight;
     ctx.beginPath();
-    ctx.moveTo(...bPt(deckS1,u0-.02,11));ctx.lineTo(...bPt(deckS1,u1+.02,11));
-    ctx.lineTo(...bPt(deckS1+prow+.02,pC,12.5));ctx.closePath();ctx.fill();
-    /* pěna na hladině u paty pilíře */
+    ctx.moveTo(...bPt(x1,yA-.02,hTop));ctx.lineTo(...bPt(x1+prow+.02,yC,hTop-.4));
+    ctx.lineTo(...bPt(x1,yB+.02,hTop));ctx.closePath();ctx.fill();
+    ctx.strokeStyle=mortarCol;ctx.stroke();
+    /* pěna u paty pilíře */
     if(vis){
-      const foam=Math.sin(G.t*3.2+pC*4)*1.2*z;
+      const foam=Math.sin(G.t*3.2+yC*4)*1.1*z;
+      const[fx,fy]=bPt(x1+prow+.1,yC,-1.0);
       ctx.strokeStyle='#e8f6ff99';ctx.lineWidth=Math.max(1,1.6*z);
-      ctx.beginPath();
-      const[fx,fy]=bPt(deckS1+prow+.08,pC,-1.2);
-      ctx.ellipse(fx,fy+foam*.2,9*z,3.2*z,0,0,Math.PI);ctx.stroke();
+      ctx.beginPath();ctx.ellipse(fx,fy+foam*.2,8*z,3.2*z,0,0,Math.PI);ctx.stroke();
     }
   };
-  drawPier(a1R,a2L,.38);
-  drawPier(uWater0,a1L,.16);
-  drawPier(a2R,uWater1,.16);
-  /* horní dlážděná vozovka (nad vodou i nájezdy) */
-  for(let i=0;i<steps;i++){
-    const u0=uRampL+i/steps*(uRampR-uRampL),u1=uRampL+(i+1)/steps*(uRampR-uRampL);
-    const up0=bridgeDeckUp(u0),up1=bridgeDeckUp(u1);
-    const shadeK=Math.sin((u0-uRampL)/(uRampR-uRampL)*Math.PI);
-    ctx.fillStyle=i%2?(shadeK>.6?'#c4b9a3':'#b8ac95'):(shadeK>.6?'#bfb39c':'#b1a58d');
+  drawPier(yWaterN,a1N,.18,10.5);
+  drawPier(a1S,a2N,.46,11.5);
+  drawPier(a2S,yWaterS,.18,10.5);
+  /* 5. Nájezdové kamenné prahy v úrovni země pro plynulé napojení na cestu */
+  for(const[ya,yb]of[[yRampN-.18,yRampN+.08],[yRampS-.08,yRampS+.18]]){
+    ctx.fillStyle=apronCol;
     ctx.beginPath();
-    ctx.moveTo(...bPt(deckS0,u0,up0));ctx.lineTo(...bPt(deckS0,u1,up1));
-    ctx.lineTo(...bPt(deckS1,u1,up1));ctx.lineTo(...bPt(deckS1,u0,up0));
+    ctx.moveTo(...bPt(x0,ya,0));ctx.lineTo(...bPt(x1,ya,0));
+    ctx.lineTo(...bPt(x1,yb,0));ctx.lineTo(...bPt(x0,yb,0));
     ctx.closePath();ctx.fill();
-    /* spára mezi příčnými řadami dlaždic */
-    ctx.strokeStyle='#7a6e5955';ctx.lineWidth=Math.max(.8,.9*z);
-    ctx.beginPath();ctx.moveTo(...bPt(deckS0,u0,up0));ctx.lineTo(...bPt(deckS1,u0,up0));ctx.stroke();
+    ctx.strokeStyle=mortarCol;ctx.lineWidth=Math.max(.8,.9*z);ctx.stroke();
   }
-  /* podélné kamenné obrubníky a vyjeté koleje */
-  ctx.strokeStyle='#8e826c88';ctx.lineWidth=Math.max(1,1.6*z);
-  for(const rs of[deckS0+.55,deckS1-.55]){
-    ctx.beginPath();
-    for(let i=0;i<=steps;i++){
-      const u=uRampL+i/steps*(uRampR-uRampL);
-      const[px,py]=bPt(rs,u,bridgeDeckUp(u));
-      i?ctx.lineTo(px,py):ctx.moveTo(px,py);
-    }
-    ctx.stroke();
-  }
-  for(const rs of[deckS0+.2,deckS1-.2]){
-    ctx.strokeStyle='#d6cab388';ctx.lineWidth=Math.max(1,2.2*z);
-    ctx.beginPath();
-    for(let i=0;i<=steps;i++){
-      const u=uRampL+i/steps*(uRampR-uRampL);
-      const[px,py]=bPt(rs,u,bridgeDeckUp(u));
-      i?ctx.lineTo(px,py):ctx.moveTo(px,py);
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-function drawRomanBridgeParapet(isNear,vis){
-  const z=G.cam.zoom;
-  const bPt=(s,u,up)=>{const[px,py]=worldToScreen((s+u)/2,(s-u)/2);return[px,py-(up||0)*z]};
-  const{deckS0,deckS1,uWater0,uWater1,uRampL,uRampR}=BRIDGE;
-  const s=isNear?deckS1:deckS0;
-  const pH=u=>{
-    if(u<=uRampL||u>=uRampR)return 4;
-    if(u<uWater0)return 4+5*(u-uRampL)/(uWater0-uRampL);
-    if(u>uWater1)return 4+5*(uRampR-u)/(uRampR-uWater1);
-    return 9;
-  };
+  /* 6. Vodorovná kamenná mostovka (20 kosočtvercových pásů přes x=[25,27], y=[23,28]) */
   const steps=20;
-  ctx.save();
-  ctx.globalAlpha=vis?1:.55;
-  /* zeď zábradlí */
-  ctx.fillStyle=isNear?'#b5a88e':'#9e927b';
+  for(let i=0;i<steps;i++){
+    const yA=yRampN+i/steps*(yRampS-yRampN);
+    const yB=yRampN+(i+1)/steps*(yRampS-yRampN);
+    const uA=bridgeDeckUp(yA),uB=bridgeDeckUp(yB);
+    const crest=Math.sin((i+.5)/steps*Math.PI)>.65;
+    ctx.fillStyle=(i%2)?(crest?deckHi:deckA):deckB;
+    ctx.beginPath();
+    ctx.moveTo(...bPt(x0,yA,uA));ctx.lineTo(...bPt(x1,yA,uA));
+    ctx.lineTo(...bPt(x1,yB,uB));ctx.lineTo(...bPt(x0,yB,uB));
+    ctx.closePath();ctx.fill();
+    /* spáry mezi řadami dlaždic */
+    ctx.strokeStyle=mortarCol;ctx.globalAlpha=.42;ctx.lineWidth=Math.max(.7,.85*z);
+    ctx.beginPath();ctx.moveTo(...bPt(x0,yA,uA));ctx.lineTo(...bPt(x1,yA,uA));ctx.stroke();
+    /* střídavé podélné spáry kamenů */
+    const splitX=(i%2)?(x0+.72):(x0+1.28);
+    ctx.beginPath();ctx.moveTo(...bPt(splitX,yA,uA));ctx.lineTo(...bPt(splitX,yB,uB));ctx.stroke();
+    ctx.globalAlpha=1;
+  }
+  /* kamenné obrubníky po obou delších stranách vozovky */
+  for(const[cx0,cx1]of[[x0,x0+.20],[x1-.20,x1]]){
+    for(let i=0;i<10;i++){
+      const yA=yRampN+i/10*(yRampS-yRampN),yB=yRampN+(i+1)/10*(yRampS-yRampN);
+      const uA=bridgeDeckUp(yA),uB=bridgeDeckUp(yB);
+      ctx.fillStyle=curbCol;
+      ctx.beginPath();
+      ctx.moveTo(...bPt(cx0,yA,uA));ctx.lineTo(...bPt(cx1,yA,uA));
+      ctx.lineTo(...bPt(cx1,yB,uB));ctx.lineTo(...bPt(cx0,yB,uB));
+      ctx.closePath();ctx.fill();
+    }
+  }
+  /* vyjeté koleje ve vozovce (naznačují směr jízdy) */
+  ctx.strokeStyle=mortarCol;ctx.globalAlpha=.38;ctx.lineWidth=Math.max(1,1.6*z);
+  for(const rx of[x0+.58,x1-.58]){
+    ctx.beginPath();
+    for(let i=0;i<=steps;i++){
+      const yy=yRampN+i/steps*(yRampS-yRampN);
+      const[px,py]=bPt(rx,yy,bridgeDeckUp(yy));
+      i?ctx.lineTo(px,py):ctx.moveTo(px,py);
+    }
+    ctx.stroke();
+  }
+  /* hrana mezi vodorovnou mostovkou a SE svislou stěnou */
+  ctx.globalAlpha=1;
+  ctx.strokeStyle=stoneLight;ctx.lineWidth=Math.max(1.2,1.8*z);
   ctx.beginPath();
   for(let i=0;i<=steps;i++){
-    const u=uRampL+i/steps*(uRampR-uRampL);
-    const[px,py]=bPt(s,u,bridgeDeckUp(u)+pH(u));
-    i?ctx.lineTo(px,py):ctx.moveTo(px,py);
-  }
-  for(let i=steps;i>=0;i--){
-    const u=uRampL+i/steps*(uRampR-uRampL);
-    ctx.lineTo(...bPt(s,u,bridgeDeckUp(u)));
-  }
-  ctx.closePath();ctx.fill();
-  ctx.strokeStyle='#6d614e';ctx.lineWidth=Math.max(1,1.1*z);ctx.stroke();
-  /* světlejší římsa (coping stone) nahoře na parapetu */
-  ctx.strokeStyle=isNear?'#ded3bc':'#c8bca5';ctx.lineWidth=Math.max(1.5,3*z);
-  ctx.beginPath();
-  for(let i=0;i<=steps;i++){
-    const u=uRampL+i/steps*(uRampR-uRampL);
-    const[px,py]=bPt(s,u,bridgeDeckUp(u)+pH(u));
+    const yy=yRampN+i/steps*(yRampS-yRampN);
+    const[px,py]=bPt(x1,yy,bridgeDeckUp(yy));
     i?ctx.lineTo(px,py):ctx.moveTo(px,py);
   }
   ctx.stroke();
-  /* svislé spáry kvádrů */
-  ctx.strokeStyle='#6d614e66';ctx.lineWidth=Math.max(.8,1*z);
-  for(let i=1;i<steps;i+=2){
-    const u=uRampL+i/steps*(uRampR-uRampL);
-    const base=bridgeDeckUp(u);
-    ctx.beginPath();ctx.moveTo(...bPt(s,u,base));ctx.lineTo(...bPt(s,u,base+pH(u)));ctx.stroke();
-  }
-  /* 5 čtvercových kamenných sloupků (nájezdy, břehy, střed) */
-  for(const u of[uRampL,uWater0,1.0,uWater1,uRampR]){
-    const base=bridgeDeckUp(u),top=base+pH(u)+4.5;
-    const[px,py]=bPt(s,u,base);
-    const[tx,ty]=bPt(s,u,top);
-    const pw=5*z;
-    ctx.fillStyle=isNear?'#c8bca3':'#b0a48c';
-    ctx.fillRect(tx-pw,ty,pw*2,py-ty);
-    ctx.strokeStyle='#6d614e';ctx.lineWidth=Math.max(.9,1*z);
-    ctx.strokeRect(tx-pw,ty,pw*2,py-ty);
-    /* hlavice sloupku */
-    ctx.fillStyle='#e2d7c1';
-    ctx.fillRect(tx-pw-1.5*z,ty-2.5*z,pw*2+3*z,3.2*z);
-    if(isNear&&Math.abs(u-1.0)<.05){
-      /* římská plaketa na prostředním sloupku */
-      ctx.fillStyle='#8c261c';
-      ctx.fillRect(tx-2.6*z,ty+3*z,5.2*z,4.5*z);
-      ctx.fillStyle='#ffd97a';
-      ctx.fillRect(tx-1.4*z,ty+4.2*z,2.8*z,2.1*z);
-    }
-  }
   ctx.restore();
+}
+function bridgeParapetH(y){
+  const{yRampN,yWaterN,yWaterS,yRampS}=BRIDGE;
+  if(y<=yRampN||y>=yRampS)return 3.5;
+  if(y<yWaterN)return 3.5+5.0*(y-yRampN)/(yWaterN-yRampN);
+  if(y>yWaterS)return 3.5+5.0*(yRampS-y)/(yRampS-yWaterS);
+  return 8.5;
+}
+function drawRomanBridgeParapetSeg(x0,x1,yA,yB,isNear,vis){
+  const z=G.cam.zoom;
+  const bPt=(x,y,up)=>{const[px,py]=worldToScreen(x,y);return[px,py-(up||0)*z]};
+  const dA=bridgeDeckUp(yA),dB=bridgeDeckUp(yB);
+  const tA=dA+bridgeParapetH(yA),tB=dB+bridgeParapetH(yB);
+  const topCol=vis?(isNear?'#ded3bc':'#cfc3ab'):(isNear?'#787061':'#6e6658');
+  const sideSE=vis?(isNear?'#a89b82':'#968a73'):(isNear?'#5d5446':'#524a3e');
+  const sideSW=vis?(isNear?'#c2b59b':'#b3a68d'):(isNear?'#6b6152':'#61584a');
+  const edgeCol=vis?'#6b604e':'#3a342c';
+  ctx.save();
+  ctx.globalAlpha=1;
+  /* SE boční stěna (vnější u předního parapetu, vnitřní u zadního) */
+  ctx.fillStyle=sideSE;
+  ctx.beginPath();
+  ctx.moveTo(...bPt(x1,yA,tA));ctx.lineTo(...bPt(x1,yB,tB));
+  ctx.lineTo(...bPt(x1,yB,dB));ctx.lineTo(...bPt(x1,yA,dA));
+  ctx.closePath();ctx.fill();
+  ctx.strokeStyle=edgeCol;ctx.lineWidth=Math.max(.8,.9*z);ctx.stroke();
+  /* NE čelo segmentu na konci nájezdu */
+  if(Math.abs(yA-BRIDGE.yRampN)<.05){
+    ctx.fillStyle=sideSW;
+    ctx.beginPath();
+    ctx.moveTo(...bPt(x0,yA,tA));ctx.lineTo(...bPt(x1,yA,tA));
+    ctx.lineTo(...bPt(x1,yA,dA));ctx.lineTo(...bPt(x0,yA,dA));
+    ctx.closePath();ctx.fill();ctx.stroke();
+  }
+  /* SW čelo segmentu na konci nájezdu */
+  if(Math.abs(yB-BRIDGE.yRampS)<.05){
+    ctx.fillStyle=sideSW;
+    ctx.beginPath();
+    ctx.moveTo(...bPt(x0,yB,tB));ctx.lineTo(...bPt(x1,yB,tB));
+    ctx.lineTo(...bPt(x1,yB,dB));ctx.lineTo(...bPt(x0,yB,dB));
+    ctx.closePath();ctx.fill();ctx.stroke();
+  }
+  /* horní římsa (coping stone) */
+  ctx.fillStyle=topCol;
+  ctx.beginPath();
+  ctx.moveTo(...bPt(x0,yA,tA));ctx.lineTo(...bPt(x1,yA,tA));
+  ctx.lineTo(...bPt(x1,yB,tB));ctx.lineTo(...bPt(x0,yB,tB));
+  ctx.closePath();ctx.fill();
+  ctx.strokeStyle=edgeCol;ctx.lineWidth=Math.max(.8,.9*z);ctx.stroke();
+  ctx.restore();
+}
+function drawRomanBridgePillar(xC,yC,isNear,isCenter,vis){
+  const z=G.cam.zoom;
+  const r=0.14;
+  const base=bridgeDeckUp(yC),top=base+bridgeParapetH(yC)+4.5;
+  const topCol=vis?'#e2d7c1':'#7c7464';
+  const swCol=vis?(isNear?'#c4b79e':'#b3a68d'):(isNear?'#6d6354':'#61584a');
+  const seCol=vis?(isNear?'#9e9179':'#8c806a'):(isNear?'#564e42':'#4b4439');
+  const stroke=vis?'#6b604e':'#3a342c';
+  isoPrism(xC-r,yC-r,xC+r,yC+r,base,top,topCol,swCol,seCol,stroke);
+  /* přesahující hlavice sloupku */
+  isoPrism(xC-r-.04,yC-r-.04,xC+r+.04,yC+r+.04,top,top+2.2,topCol,swCol,seCol,stroke);
+  if(isNear&&isCenter&&vis){
+    const[px,py]=worldToScreen(xC+r,yC);
+    const pyM=py-(base+bridgeParapetH(yC)*.7)*z;
+    ctx.fillStyle='#8c261c';
+    ctx.fillRect(px-2.6*z,pyM-3*z,5.2*z,4.8*z);
+    ctx.fillStyle='#ffd97a';
+    ctx.fillRect(px-1.4*z,pyM-1.8*z,2.8*z,2.2*z);
+  }
 }
 function draw(){
   if(!ctx||!G)return;
@@ -1889,14 +1995,13 @@ function draw(){
   const z=G.cam.zoom;
   /* terén */
   const hash=(x,y)=>{let h=(x*374761393+y*668265263)^0x5bf03635;h=(h^(h>>13))*1274126177;return((h^(h>>16))>>>0)/4294967295};
-  const isPath=(x,y)=>(y===41&&x>=10&&x<=24)||(x===24&&y>=28&&y<=41)||(y===28&&x>=24&&x<=25)||(x===25&&y>=26&&y<=28)||(x===27&&y>=23&&y<=24)||(y===23&&x>=27&&x<=38)||(x===38&&y>=17&&y<=23)||(y===17&&x>=38&&x<=41)||(x===41&&y>=15&&y<=17);
   const winter=seasonInfo().winter;
   for(let y=0;y<MAP;y++)for(let x=0;x<MAP;x++){
     const[sx,sy]=worldToScreen(x,y);
     if(sx<-TW*z||sx>W+TW*z||sy<-TH*z*2||sy>H+TH*z*2)continue;
     const idx=y*MAP+x;
     const ex=G.explored[idx],vis=G.visible[idx],rawTv=G.terrain[idx],hv=hash(x,y);
-    const tv=(rawTv===3)?((x-y>=0&&x-y<=2)?1:0):rawTv;
+    const tv=(rawTv===3)?((y>=BRIDGE.yWaterN&&y<BRIDGE.yWaterS)?1:0):rawTv;
     if(!ex){ctx.fillStyle='#0a0d08'}
     else if(tv===1){
       const shim=Math.sin(G.t*2.4+x*.7+y*.5)*.5+.5;
@@ -1977,8 +2082,17 @@ function draw(){
   /* entity seřazené podle hloubky */
   const drawables=[];
   if(bStat.ex){
-    drawables.push({d:BRIDGE.deckS0,f:()=>drawRomanBridgeParapet(false,bStat.vis)});
-    drawables.push({d:BRIDGE.deckS1,f:()=>drawRomanBridgeParapet(true,bStat.vis)});
+    for(let i=0;i<10;i++){
+      const yA=BRIDGE.yRampN+i*0.5,yB=yA+0.5,yMid=(yA+yB)/2;
+      drawables.push({d:(BRIDGE.x0-0.05)+yMid,f:()=>drawRomanBridgeParapetSeg(BRIDGE.x0,BRIDGE.x0+.18,yA,yB,false,bStat.vis)});
+      drawables.push({d:(BRIDGE.x1+0.05)+yMid,f:()=>drawRomanBridgeParapetSeg(BRIDGE.x1-.18,BRIDGE.x1,yA,yB,true,bStat.vis)});
+    }
+    for(const py of[23.08,24.0,25.5,27.0,27.92]){
+      const isC=Math.abs(py-25.5)<.05;
+      const isEnd=py<23.2||py>27.8;
+      drawables.push({d:(BRIDGE.x0+(isEnd?.08:-.02))+py,f:()=>drawRomanBridgePillar(BRIDGE.x0+.09,py,false,isC,bStat.vis)});
+      drawables.push({d:(BRIDGE.x1+(isEnd?.12:.06))+py,f:()=>drawRomanBridgePillar(BRIDGE.x1-.09,py,true,isC,bStat.vis)});
+    }
   }
   for(const n of G.nodes)if(tileExplored(n.x,n.y))drawables.push({d:n.x+n.y,f:()=>drawNode(n)});
   for(const a of G.animals||[])if(tileVisible(a.x,a.y))drawables.push({d:a.x+a.y,f:()=>drawAnimal(a)});
@@ -2254,73 +2368,355 @@ const BUILD_STYLE={
   stoneWall:['#b8b2a4','#8a8376'],stoneGate:['#c4beb0','#8a8376'],
   chiefHall:['#7a5a3a','#3d2a1a'],tent:['#9a7a55','#5a3d1e'],barbTower:['#7a6a55','#3d2a1a'],
 };
+function wallNeighbors(b){
+  const has=(x,y)=>G.buildings.some(o=>!o.dead&&o.side===b.side&&WALL_TYPES.has(o.type)&&o.x===x&&o.y===y);
+  const N=has(b.x,b.y-1)?1:0,E=has(b.x+1,b.y)?1:0,S=has(b.x,b.y+1)?1:0,W=has(b.x-1,b.y)?1:0;
+  return{N:!!N,E:!!E,S:!!S,W:!!W,mask:N|(E<<1)|(S<<2)|(W<<3)};
+}
+function isoPrism(x0,y0,x1,y1,z0,z1,topCol,leftCol,rightCol,strokeCol){
+  const z=G.cam.zoom;
+  const pt=(xx,yy,up)=>{const[sx,sy]=worldToScreen(xx,yy);return[sx,sy-up*z]};
+  const T00=pt(x0,y0,z1),T10=pt(x1,y0,z1),T11=pt(x1,y1,z1),T01=pt(x0,y1,z1);
+  const B10=pt(x1,y0,z0),B11=pt(x1,y1,z0),B01=pt(x0,y1,z0);
+  /* SW čelní stěna (y = y1) */
+  ctx.fillStyle=leftCol;
+  ctx.beginPath();ctx.moveTo(...T01);ctx.lineTo(...T11);ctx.lineTo(...B11);ctx.lineTo(...B01);ctx.closePath();ctx.fill();
+  if(strokeCol){ctx.strokeStyle=strokeCol;ctx.lineWidth=Math.max(.7,.85*z);ctx.stroke()}
+  /* SE boční stěna (x = x1) */
+  ctx.fillStyle=rightCol;
+  ctx.beginPath();ctx.moveTo(...T10);ctx.lineTo(...T11);ctx.lineTo(...B11);ctx.lineTo(...B10);ctx.closePath();ctx.fill();
+  if(strokeCol){ctx.strokeStyle=strokeCol;ctx.lineWidth=Math.max(.7,.85*z);ctx.stroke()}
+  /* horní plocha (z = z1) */
+  ctx.fillStyle=topCol;
+  ctx.beginPath();ctx.moveTo(...T00);ctx.lineTo(...T10);ctx.lineTo(...T11);ctx.lineTo(...T01);ctx.closePath();ctx.fill();
+  if(strokeCol){ctx.strokeStyle=strokeCol;ctx.lineWidth=Math.max(.7,.85*z);ctx.stroke()}
+}
+function drawWallOrGate(b,vis){
+  const z=G.cam.zoom;
+  const lit=vis||b.side==='player';
+  const nb=wallNeighbors(b);
+  const isPlayer=b.side==='player';
+  const hasGateAt=(x,y)=>G.buildings.some(o=>!o.dead&&o.side===b.side&&GATE_TYPES.has(o.type)&&o.x===x&&o.y===y);
+  const pt=(xx,yy,up)=>{const[sx,sy]=worldToScreen(xx,yy);return[sx,sy-(up||0)*z]};
+  ctx.save();
+  ctx.globalAlpha=b.built<1?.55:1;
+  if(b.type==='wall'){
+    /* dřevěná palisáda napojená podle sousedů */
+    const barkLight=lit?(isPlayer?'#9c774a':'#7b5f42'):'#4f3d2b';
+    const barkDark=lit?(isPlayer?'#6c4f2d':'#543f2a'):'#36291c';
+    const tipCol=lit?(isPlayer?'#cfb07e':'#b0946a'):'#6e5d44';
+    const beamCol=lit?(isPlayer?'#593d20':'#45301d'):'#2d2013';
+    const ropeCol=lit?'#2f2114':'#1e150c';
+    const cx=b.x+.5,cy=b.y+.5;
+    const logs=[];
+    const addLog=(lx,ly,h,r,isPost)=>{logs.push({x:lx,y:ly,h,r,isPost,d:lx+ly})};
+    const isStraight=(nb.W&&nb.E&&!nb.N&&!nb.S)||(nb.N&&nb.S&&!nb.W&&!nb.E);
+    const hv=((b.x*31+b.y*17)%5)-2;
+    /* stín na zemi pod rameny */
+    ctx.strokeStyle='#00000038';ctx.lineWidth=11*z;ctx.lineCap='round';
+    const arms=[[nb.N,cx,b.y],[nb.S,cx,b.y+1],[nb.W,b.x,cy],[nb.E,b.x+1,cy]];
+    let anyArm=false;
+    for(const[on,ex,ey]of arms){
+      if(!on)continue;anyArm=true;
+      const[p0x,p0y]=pt(cx,cy,0),[p1x,p1y]=pt(ex,ey,0);
+      ctx.beginPath();ctx.moveTo(p0x+3*z,p0y+2*z);ctx.lineTo(p1x+3*z,p1y+2*z);ctx.stroke();
+    }
+    if(!anyArm){
+      const[p0x,p0y]=pt(cx,cy,0);
+      ctx.fillStyle='#00000038';ctx.beginPath();ctx.ellipse(p0x+3*z,p0y+2*z,9*z,4.5*z,0,0,7);ctx.fill();
+    }
+    /* kůly podél všech napojených ramen */
+    const stepPos=[.16,.34];
+    if(nb.W)for(const t of stepPos)addLog(b.x+t,cy,25+(t*7+hv)%3,4.2,false);
+    if(nb.E)for(const t of[.66,.84])addLog(b.x+t,cy,25+(t*5+hv)%3,4.2,false);
+    if(nb.N)for(const t of stepPos)addLog(cx,b.y+t,25+(t*7+hv)%3,4.2,false);
+    if(nb.S)for(const t of[.66,.84])addLog(cx,b.y+t,25+(t*5+hv)%3,4.2,false);
+    /* středový kůl — mohutnější kotevní sloup na rozích/kříženích/koncích */
+    if(!isStraight)addLog(cx,cy,31,5.6,true);
+    else addLog(cx,cy,26+(hv%2),4.3,false);
+    /* přechodové kůly přímo na hranicích pro naprostou souvislost */
+    if(nb.W)addLog(b.x+.02,cy,26,4.2,false);
+    if(nb.E)addLog(b.x+.98,cy,26,4.2,false);
+    if(nb.N)addLog(cx,b.y+.02,26,4.2,false);
+    if(nb.S)addLog(cx,b.y+.98,26,4.2,false);
+    logs.sort((a,c)=>a.d-c.d);
+    /* zadní příčná břevna (pod osou X nebo Y) */
+    const drawBeams=(xA,yA,xB,yB)=>{
+      for(const bh of[9,19]){
+        const[ax,ay]=pt(xA,yA,bh),[bx,by]=pt(xB,yB,bh);
+        ctx.strokeStyle=beamCol;ctx.lineWidth=Math.max(2,4.2*z);ctx.lineCap='butt';
+        ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+        ctx.strokeStyle=lit?'#8c683d':'#523d24';ctx.lineWidth=Math.max(1,1.3*z);
+        ctx.beginPath();ctx.moveTo(ax,ay-1.2*z);ctx.lineTo(bx,by-1.2*z);ctx.stroke();
+      }
+    };
+    if(nb.W||nb.E)drawBeams(nb.W?b.x:cx-.15,cy,nb.E?b.x+1:cx+.15,cy);
+    if(nb.N||nb.S)drawBeams(cx,nb.N?b.y:cy-.15,cx,nb.S?b.y+1:cy+.15);
+    for(const l of logs){
+      const[px,py]=pt(l.x,l.y,0);
+      const rw=l.r*z,hh=l.h*z;
+      /* dřevěný kůl se světlou a stíněnou stranou */
+      ctx.fillStyle=barkLight;ctx.fillRect(px-rw,py-hh,rw,hh);
+      ctx.fillStyle=barkDark;ctx.fillRect(px,py-hh,rw,hh);
+      ctx.strokeStyle=ropeCol;ctx.lineWidth=Math.max(.6,.75*z);
+      ctx.strokeRect(px-rw,py-hh,rw*2,hh);
+      /* zašpičatělá špička kůlu */
+      const tipH=(l.isPost?9:7.5)*z;
+      ctx.fillStyle=tipCol;
+      ctx.beginPath();ctx.moveTo(px-rw,py-hh);ctx.lineTo(px,py-hh-tipH);ctx.lineTo(px+rw,py-hh);ctx.closePath();ctx.fill();
+      ctx.strokeStyle=ropeCol;ctx.stroke();
+      if(l.isPost){
+        /* provazový uzel na kotevním sloupu */
+        ctx.strokeStyle=ropeCol;ctx.lineWidth=Math.max(1,1.8*z);
+        for(const bh of[9,19]){
+          ctx.beginPath();ctx.moveTo(px-rw-1*z,py-bh*z);ctx.lineTo(px+rw+1*z,py-bh*z);ctx.stroke();
+        }
+      }
+    }
+    /* přední spojovací břevno a úvazy pro přiléhající strany */
+    if(nb.W||nb.E){
+      const[ax,ay]=pt(nb.W?b.x:cx-.15,cy+.05,13),[bx,by]=pt(nb.E?b.x+1:cx+.15,cy+.05,13);
+      ctx.strokeStyle=beamCol;ctx.lineWidth=Math.max(1.8,3.6*z);ctx.lineCap='butt';
+      ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+    }
+    if(nb.N||nb.S){
+      const[ax,ay]=pt(cx+.05,nb.N?b.y:cy-.15,13),[bx,by]=pt(cx+.05,nb.S?b.y+1:cy+.15,13);
+      ctx.strokeStyle=beamCol;ctx.lineWidth=Math.max(1.8,3.6*z);ctx.lineCap='butt';
+      ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+    }
+  }else if(b.type==='gate'){
+    const alongY=!!(nb.N||nb.S)&&!(nb.W||nb.E);
+    const woodTop=lit?(isPlayer?'#b89260':'#8f6e49'):'#5b462e';
+    const woodL=lit?(isPlayer?'#946f43':'#735638'):'#4a3825';
+    const woodR=lit?(isPlayer?'#6c4e2c':'#523c26'):'#35281a';
+    const doorCol=lit?(isPlayer?'#593d20':'#3e2c1a'):'#2a1e12';
+    const ironCol=lit?'#3e434a':'#25282c';
+    const stroke='#22170e';
+    const friendlyNear=G.units.some(u=>!u.dead&&u.side===b.side&&Math.hypot(u.x-(b.x+.5),u.y-(b.y+.5))<1.8);
+    const openH=friendlyNear?17:0;
+    const adjNeg=alongY?hasGateAt(b.x,b.y-1):hasGateAt(b.x-1,b.y);
+    const adjPos=alongY?hasGateAt(b.x,b.y+1):hasGateAt(b.x+1,b.y);
+    if(!alongY){
+      /* brána podél osy X (např. vstup do tábora na y=15) */
+      if(!adjNeg)isoPrism(b.x+.02,b.y+.34,b.x+.26,b.y+.66,0,34,woodTop,woodL,woodR,stroke);
+      if(!adjPos)isoPrism(b.x+.74,b.y+.34,b.x+.98,b.y+.66,0,34,woodTop,woodL,woodR,stroke);
+      /* vratová křídla */
+      if(openH<10){
+        isoPrism(b.x+(adjNeg?.02:.24),b.y+.44,b.x+(adjPos?.98:.76),b.y+.56,openH,24,woodL,doorCol,woodR,stroke);
+        /* železné pásy */
+        for(const bh of[6,14,21]){
+          ctx.strokeStyle=ironCol;ctx.lineWidth=Math.max(1.2,2.2*z);
+          ctx.beginPath();ctx.moveTo(...pt(b.x+.08,b.y+.56,bh));ctx.lineTo(...pt(b.x+.92,b.y+.56,bh));ctx.stroke();
+        }
+      }else{
+        /* otevřený průchod — temný práh a vytažená brána */
+        ctx.fillStyle='#2a1d11aa';
+        ctx.beginPath();
+        ctx.moveTo(...pt(b.x+.05,b.y+.38,0));ctx.lineTo(...pt(b.x+.95,b.y+.38,0));
+        ctx.lineTo(...pt(b.x+.95,b.y+.62,0));ctx.lineTo(...pt(b.x+.05,b.y+.62,0));ctx.closePath();ctx.fill();
+      }
+      /* masivní horní překlad */
+      isoPrism(b.x,b.y+.30,b.x+1,b.y+.70,24,33,woodTop,woodL,woodR,stroke);
+      /* štít/prapor na překladu */
+      const[mx,my]=pt(b.x+.5,b.y+.71,28.5);
+      ctx.fillStyle=isPlayer?'#a03a2a':'#2a4a6b';
+      ctx.fillRect(mx-4*z,my-3.5*z,8*z,7*z);
+      ctx.strokeStyle=isPlayer?'#ffd97a':'#9ab8d8';ctx.lineWidth=Math.max(.8,1.2*z);
+      ctx.strokeRect(mx-4*z,my-3.5*z,8*z,7*z);
+      /* hroty nad překladem */
+      for(const tx of[.18,.5,.82]){
+        const[px,py]=pt(b.x+tx,b.y+.5,33);
+        ctx.fillStyle=woodTop;
+        ctx.beginPath();ctx.moveTo(px-3*z,py);ctx.lineTo(px,py-7*z);ctx.lineTo(px+3*z,py);ctx.closePath();ctx.fill();
+      }
+      if(nb.N)isoPrism(b.x+.40,b.y,b.x+.60,b.y+.34,0,26,woodTop,woodL,woodR,stroke);
+      if(nb.S)isoPrism(b.x+.40,b.y+.66,b.x+.60,b.y+1,0,26,woodTop,woodL,woodR,stroke);
+    }else{
+      /* brána podél osy Y */
+      if(!adjNeg)isoPrism(b.x+.34,b.y+.02,b.x+.66,b.y+.26,0,34,woodTop,woodL,woodR,stroke);
+      if(!adjPos)isoPrism(b.x+.34,b.y+.74,b.x+.66,b.y+.98,0,34,woodTop,woodL,woodR,stroke);
+      if(openH<10){
+        isoPrism(b.x+.44,b.y+(adjNeg?.02:.24),b.x+.56,b.y+(adjPos?.98:.76),openH,24,woodL,woodL,doorCol,stroke);
+        for(const bh of[6,14,21]){
+          ctx.strokeStyle=ironCol;ctx.lineWidth=Math.max(1.2,2.2*z);
+          ctx.beginPath();ctx.moveTo(...pt(b.x+.56,b.y+.08,bh));ctx.lineTo(...pt(b.x+.56,b.y+.92,bh));ctx.stroke();
+        }
+      }else{
+        ctx.fillStyle='#2a1d11aa';
+        ctx.beginPath();
+        ctx.moveTo(...pt(b.x+.38,b.y+.05,0));ctx.lineTo(...pt(b.x+.62,b.y+.05,0));
+        ctx.lineTo(...pt(b.x+.62,b.y+.95,0));ctx.lineTo(...pt(b.x+.38,b.y+.95,0));ctx.closePath();ctx.fill();
+      }
+      isoPrism(b.x+.30,b.y,b.x+.70,b.y+1,24,33,woodTop,woodL,woodR,stroke);
+      const[mx,my]=pt(b.x+.71,b.y+.5,28.5);
+      ctx.fillStyle=isPlayer?'#a03a2a':'#2a4a6b';
+      ctx.fillRect(mx-4*z,my-3.5*z,8*z,7*z);
+      ctx.strokeStyle=isPlayer?'#ffd97a':'#9ab8d8';ctx.lineWidth=Math.max(.8,1.2*z);
+      ctx.strokeRect(mx-4*z,my-3.5*z,8*z,7*z);
+      for(const ty of[.18,.5,.82]){
+        const[px,py]=pt(b.x+.5,b.y+ty,33);
+        ctx.fillStyle=woodTop;
+        ctx.beginPath();ctx.moveTo(px-3*z,py);ctx.lineTo(px,py-7*z);ctx.lineTo(px+3*z,py);ctx.closePath();ctx.fill();
+      }
+      if(nb.W)isoPrism(b.x,b.y+.40,b.x+.34,b.y+.60,0,26,woodTop,woodL,woodR,stroke);
+      if(nb.E)isoPrism(b.x+.66,b.y+.40,b.x+1,b.y+.60,0,26,woodTop,woodL,woodR,stroke);
+    }
+  }else if(b.type==='stoneWall'){
+    /* římská kamenná hradba napojená do všech sousedních směrů */
+    const sTop=lit?'#d6cfc0':'#736e65';
+    const sSW=lit?'#bbb3a2':'#615c54';
+    const sSE=lit?'#968e7f':'#4e4a43';
+    const stroke=lit?'#5c554a':'#34312c';
+    const t=0.23,H=32;
+    const isStraightX=nb.W&&nb.E&&!nb.N&&!nb.S;
+    const isStraightY=nb.N&&nb.S&&!nb.W&&!nb.E;
+    /* stín na zemi */
+    ctx.fillStyle='#00000033';
+    if(isStraightX){
+      ctx.beginPath();ctx.moveTo(...pt(b.x,b.y+.5-t,0));ctx.lineTo(...pt(b.x+1,b.y+.5-t,0));
+      ctx.lineTo(...pt(b.x+1,b.y+.5+t+.16,0));ctx.lineTo(...pt(b.x,b.y+.5+t+.16,0));ctx.closePath();ctx.fill();
+    }else if(isStraightY){
+      ctx.beginPath();ctx.moveTo(...pt(b.x+.5-t,b.y,0));ctx.lineTo(...pt(b.x+.5+t+.16,b.y,0));
+      ctx.lineTo(...pt(b.x+.5+t+.16,b.y+1,0));ctx.lineTo(...pt(b.x+.5-t,b.y+1,0));ctx.closePath();ctx.fill();
+    }
+    const drawCourses=(xA,yA,xB,yB,sideFace)=>{
+      ctx.strokeStyle=stroke;ctx.globalAlpha=.35;ctx.lineWidth=Math.max(.7,.8*z);
+      for(const ch of[8,16,24]){
+        ctx.beginPath();
+        if(sideFace==='SW'){ctx.moveTo(...pt(xA,yB,ch));ctx.lineTo(...pt(xB,yB,ch))}
+        else{ctx.moveTo(...pt(xB,yA,ch));ctx.lineTo(...pt(xB,yB,ch))}
+        ctx.stroke();
+      }
+      ctx.globalAlpha=b.built<1?.55:1;
+    };
+    if(isStraightX){
+      isoPrism(b.x,b.y+.5-t,b.x+1,b.y+.5+t,0,H,sTop,sSW,sSE,stroke);
+      drawCourses(b.x,b.y+.5-t,b.x+1,b.y+.5+t,'SW');
+      /* cimbuří */
+      isoPrism(b.x+.08,b.y+.5+t-.11,b.x+.36,b.y+.5+t,H,H+6,sTop,sSW,sSE,stroke);
+      isoPrism(b.x+.64,b.y+.5+t-.11,b.x+.92,b.y+.5+t,H,H+6,sTop,sSW,sSE,stroke);
+    }else if(isStraightY){
+      isoPrism(b.x+.5-t,b.y,b.x+.5+t,b.y+1,0,H,sTop,sSW,sSE,stroke);
+      drawCourses(b.x+.5-t,b.y,b.x+.5+t,b.y+1,'SE');
+      isoPrism(b.x+.5+t-.11,b.y+.08,b.x+.5+t,b.y+.36,H,H+6,sTop,sSW,sSE,stroke);
+      isoPrism(b.x+.5+t-.11,b.y+.64,b.x+.5+t,b.y+.92,H,H+6,sTop,sSW,sSE,stroke);
+    }else{
+      /* ramena v zadním pořadí (N, W), pak středový bastion, pak přední (E, S) */
+      if(nb.N)isoPrism(b.x+.5-t,b.y,b.x+.5+t,b.y+.5,0,H,sTop,sSW,sSE,stroke);
+      if(nb.W)isoPrism(b.x,b.y+.5-t,b.x+.5,b.y+.5+t,0,H,sTop,sSW,sSE,stroke);
+      if(nb.E)isoPrism(b.x+.5,b.y+.5-t,b.x+1,b.y+.5+t,0,H,sTop,sSW,sSE,stroke);
+      if(nb.S)isoPrism(b.x+.5-t,b.y+.5,b.x+.5+t,b.y+1,0,H,sTop,sSW,sSE,stroke);
+      /* rohový / koncový bastion */
+      isoPrism(b.x+.20,b.y+.20,b.x+.80,b.y+.80,0,H+4,sTop,sSW,sSE,stroke);
+      for(const[mx,my]of[[.20,.20],[.62,.20],[.20,.62],[.62,.62]]){
+        isoPrism(b.x+mx,b.y+my,b.x+mx+.18,b.y+my+.18,H+4,H+10,sTop,sSW,sSE,stroke);
+      }
+    }
+  }else if(b.type==='stoneGate'){
+    const alongY=!!(nb.N||nb.S)&&!(nb.W||nb.E);
+    const sTop=lit?'#dad3c4':'#777168';
+    const sSW=lit?'#c2baa8':'#656057';
+    const sSE=lit?'#9c9484':'#524e46';
+    const stroke=lit?'#5c554a':'#34312c';
+    const friendlyNear=G.units.some(u=>!u.dead&&u.side===b.side&&Math.hypot(u.x-(b.x+.5),u.y-(b.y+.5))<1.8);
+    const adjNeg=alongY?hasGateAt(b.x,b.y-1):hasGateAt(b.x-1,b.y);
+    const adjPos=alongY?hasGateAt(b.x,b.y+1):hasGateAt(b.x+1,b.y);
+    if(!alongY){
+      if(!adjNeg)isoPrism(b.x,b.y+.22,b.x+.26,b.y+.78,0,38,sTop,sSW,sSE,stroke);
+      if(!adjPos)isoPrism(b.x+.74,b.y+.22,b.x+1,b.y+.78,0,38,sTop,sSW,sSE,stroke);
+      /* klenutý průchod a mříž */
+      const gx0=b.x+(adjNeg?0:.24),gx1=b.x+(adjPos?1:.76);
+      const[l0x,l0y]=pt(gx0,b.y+.68,0),[r0x,r0y]=pt(gx1,b.y+.68,0);
+      const[l1x,l1y]=pt(gx0,b.y+.68,20),[r1x,r1y]=pt(gx1,b.y+.68,20);
+      ctx.fillStyle='#1f1a16';
+      ctx.beginPath();ctx.moveTo(l0x,l0y);ctx.lineTo(l1x,l1y);ctx.lineTo(r1x,r1y);ctx.lineTo(r0x,r0y);ctx.closePath();ctx.fill();
+      if(!friendlyNear){
+        ctx.strokeStyle='#63686f';ctx.lineWidth=Math.max(1,1.6*z);
+        for(let i=1;i<=3;i++){
+          const f=i/4,lx=gx0+(gx1-gx0)*f;
+          ctx.beginPath();ctx.moveTo(...pt(lx,b.y+.68,20));ctx.lineTo(...pt(lx,b.y+.68,0));ctx.stroke();
+        }
+        ctx.beginPath();ctx.moveTo(...pt(gx0,b.y+.68,10));ctx.lineTo(...pt(gx1,b.y+.68,10));ctx.stroke();
+      }
+      /* horní kamenný most s cimbuřím */
+      isoPrism(b.x,b.y+.22,b.x+1,b.y+.78,22,36,sTop,sSW,sSE,stroke);
+      isoPrism(b.x+.10,b.y+.64,b.x+.36,b.y+.78,36,42,sTop,sSW,sSE,stroke);
+      isoPrism(b.x+.64,b.y+.64,b.x+.90,b.y+.78,36,42,sTop,sSW,sSE,stroke);
+      const[mx,my]=pt(b.x+.5,b.y+.79,29);
+      ctx.fillStyle='#a03a2a';ctx.fillRect(mx-4*z,my-3.5*z,8*z,7*z);
+      ctx.fillStyle='#ffd97a';ctx.fillRect(mx-2*z,my-1.5*z,4*z,3*z);
+      if(nb.N)isoPrism(b.x+.27,b.y,b.x+.73,b.y+.22,0,32,sTop,sSW,sSE,stroke);
+      if(nb.S)isoPrism(b.x+.27,b.y+.78,b.x+.73,b.y+1,0,32,sTop,sSW,sSE,stroke);
+    }else{
+      if(!adjNeg)isoPrism(b.x+.22,b.y,b.x+.78,b.y+.26,0,38,sTop,sSW,sSE,stroke);
+      if(!adjPos)isoPrism(b.x+.22,b.y+.74,b.x+.78,b.y+1,0,38,sTop,sSW,sSE,stroke);
+      const gy0=b.y+(adjNeg?0:.24),gy1=b.y+(adjPos?1:.76);
+      const[l0x,l0y]=pt(b.x+.68,gy0,0),[r0x,r0y]=pt(b.x+.68,gy1,0);
+      const[l1x,l1y]=pt(b.x+.68,gy0,20),[r1x,r1y]=pt(b.x+.68,gy1,20);
+      ctx.fillStyle='#1f1a16';
+      ctx.beginPath();ctx.moveTo(l0x,l0y);ctx.lineTo(l1x,l1y);ctx.lineTo(r1x,r1y);ctx.lineTo(r0x,r0y);ctx.closePath();ctx.fill();
+      if(!friendlyNear){
+        ctx.strokeStyle='#63686f';ctx.lineWidth=Math.max(1,1.6*z);
+        for(let i=1;i<=3;i++){
+          const f=i/4,ly=gy0+(gy1-gy0)*f;
+          ctx.beginPath();ctx.moveTo(...pt(b.x+.68,ly,20));ctx.lineTo(...pt(b.x+.68,ly,0));ctx.stroke();
+        }
+        ctx.beginPath();ctx.moveTo(...pt(b.x+.68,gy0,10));ctx.lineTo(...pt(b.x+.68,gy1,10));ctx.stroke();
+      }
+      isoPrism(b.x+.22,b.y,b.x+.78,b.y+1,22,36,sTop,sSW,sSE,stroke);
+      isoPrism(b.x+.64,b.y+.10,b.x+.78,b.y+.36,36,42,sTop,sSW,sSE,stroke);
+      isoPrism(b.x+.64,b.y+.64,b.x+.78,b.y+.90,36,42,sTop,sSW,sSE,stroke);
+      const[mx,my]=pt(b.x+.79,b.y+.5,29);
+      ctx.fillStyle='#a03a2a';ctx.fillRect(mx-4*z,my-3.5*z,8*z,7*z);
+      ctx.fillStyle='#ffd97a';ctx.fillRect(mx-2*z,my-1.5*z,4*z,3*z);
+      if(nb.W)isoPrism(b.x,b.y+.27,b.x+.22,b.y+.73,0,32,sTop,sSW,sSE,stroke);
+      if(nb.E)isoPrism(b.x+.78,b.y+.27,b.x+1,b.y+.73,0,32,sTop,sSW,sSE,stroke);
+    }
+  }
+  ctx.restore();
+}
 function drawBuilding(b,vis){
   const d=BUILDINGS[b.type],z=G.cam.zoom;
   const[sx,sy]=worldToScreen(b.x+b.w/2,b.y+b.h/2);
   if(sx<-160*z||sx>W+160*z||sy<-160*z||sy>H+160*z)return;
-  ctx.globalAlpha=b.built<1?.55:(vis||b.side==='player'?1:.6);
-  const spr=SPRITES[b.type],man=SPRITE_MANIFEST[b.type];
-  if(spr&&man){
-    const[southX,southY]=worldToScreen(b.x+b.w,b.y+b.h);
-    const scale=((b.w+b.h)*TW/2*z)/man.footW;
-    ctx.fillStyle='#00000038';
-    ctx.beginPath();
-    const fp=[[b.x,b.y],[b.x+b.w,b.y],[b.x+b.w,b.y+b.h],[b.x,b.y+b.h]];
-    fp.forEach(([fx,fy],i)=>{const[px,py]=worldToScreen(fx,fy);
-      i?ctx.lineTo(px+7*z,py+3*z):ctx.moveTo(px+7*z,py+3*z)});
-    ctx.closePath();ctx.fill();
-    ctx.drawImage(spr,southX-man.anchorX*scale,southY-man.anchorY*scale,512*scale,512*scale);
-  }else if(b.type==='farm'){
-    const p=(xx,yy)=>worldToScreen(xx,yy);
-    ctx.fillStyle=seasonInfo().winter?'#9a8a6a':'#c9a83a';
-    ctx.beginPath();ctx.moveTo(...p(b.x,b.y));ctx.lineTo(...p(b.x+b.w,b.y));
-    ctx.lineTo(...p(b.x+b.w,b.y+b.h));ctx.lineTo(...p(b.x,b.y+b.h));ctx.closePath();ctx.fill();
-    ctx.strokeStyle='#8a7a2a';ctx.lineWidth=2*z;
-    for(let i=1;i<4;i++){ctx.beginPath();
-      ctx.moveTo(...p(b.x+i*b.w/4,b.y));ctx.lineTo(...p(b.x+i*b.w/4,b.y+b.h));ctx.stroke()}
-  }else if(b.type==='stoneWall'||b.type==='stoneGate'){
-    isoBox(b.x+.05,b.y+.05,.9,.9,34,'#b8b2a4','#8a8376');
-    /* cimbuří */
-    ctx.fillStyle='#c8c2b4';
-    for(const[ox,oy]of[[.12,.82],[.42,.82],[.72,.82],[.82,.5],[.82,.2]]){
-      const[px,py]=worldToScreen(b.x+ox,b.y+oy);
-      ctx.fillRect(px-3.2*z,py-42*z,6.4*z,7*z);
-    }
-    if(b.type==='stoneGate'){
-      ctx.fillStyle='#241c16';
-      ctx.beginPath();ctx.ellipse(sx,sy-10*z,8.5*z,13*z,0,Math.PI,0);ctx.fill();
-      ctx.fillRect(sx-8.5*z,sy-10*z,17*z,10*z);
-      ctx.strokeStyle='#5a5a5a';ctx.lineWidth=1.4*z;
-      for(let i=-2;i<=2;i++){
-        ctx.beginPath();ctx.moveTo(sx+i*3*z,sy-18*z);ctx.lineTo(sx+i*3*z,sy-1*z);ctx.stroke();
-      }
-    }
-  }else if(b.type==='wall'||b.type==='gate'){
-    isoBox(b.x+.1,b.y+.1,.8,.8,26,'#8a6a45','#6b4a2a');
-    ctx.fillStyle='#6b4a2a';
-    for(let i=0;i<3;i++){
-      const[px,py]=worldToScreen(b.x+.22+i*.28,b.y+.78);
-      ctx.fillRect(px-2.4*z,py-34*z,4.8*z,9*z);
-    }
-    if(b.type==='gate'){
-      ctx.fillStyle='#3d2a1a';
-      ctx.beginPath();ctx.ellipse(sx,sy-8*z,7*z,11*z,0,Math.PI,0);ctx.fill();
-      ctx.fillRect(sx-7*z,sy-8*z,14*z,8*z);
-    }
+  if(WALL_TYPES.has(b.type)){
+    drawWallOrGate(b,vis);
   }else{
-    const[wall,roof]=BUILD_STYLE[b.type]||['#d9c39a','#8a5a35'];
-    const height=b.type==='tc'||b.type==='chiefHall'?58:b.type==='tower'||b.type==='barbTower'?74:b.type==='temple'?48:38;
-    isoBox(b.x+.15,b.y+.15,b.w-.3,b.h-.3,height,wall,roof);
-    /* prapor */
-    const topY=sy-(height+Math.min(b.w,b.h)*9)*z;
-    ctx.strokeStyle='#3d2a1a';ctx.lineWidth=2*z;
-    ctx.beginPath();ctx.moveTo(sx,topY+6*z);ctx.lineTo(sx,topY-12*z);ctx.stroke();
-    ctx.fillStyle=b.side==='player'?'#a03a2a':'#2a4a6b';
-    ctx.beginPath();ctx.moveTo(sx,topY-12*z);ctx.lineTo(sx+13*z,topY-8*z);ctx.lineTo(sx,topY-4*z);ctx.closePath();ctx.fill();
-    if(b.type==='house'||b.type==='tc'||b.type==='tent'||b.type==='chiefHall'){
-      const chx=sx+(b.w*7)*z,chy=sy-(height+8)*z;
-      ctx.fillStyle='#8a7a68';ctx.fillRect(chx-3.5*z,chy-13*z,7*z,14*z);
-      ctx.fillStyle='#6b5a48';ctx.fillRect(chx-4.5*z,chy-15*z,9*z,3.5*z);
+    ctx.globalAlpha=b.built<1?.55:(vis||b.side==='player'?1:.6);
+    const spr=SPRITES[b.type],man=SPRITE_MANIFEST[b.type];
+    if(spr&&man){
+      const[southX,southY]=worldToScreen(b.x+b.w,b.y+b.h);
+      const scale=((b.w+b.h)*TW/2*z)/man.footW;
+      ctx.fillStyle='#00000038';
+      ctx.beginPath();
+      const fp=[[b.x,b.y],[b.x+b.w,b.y],[b.x+b.w,b.y+b.h],[b.x,b.y+b.h]];
+      fp.forEach(([fx,fy],i)=>{const[px,py]=worldToScreen(fx,fy);
+        i?ctx.lineTo(px+7*z,py+3*z):ctx.moveTo(px+7*z,py+3*z)});
+      ctx.closePath();ctx.fill();
+      ctx.drawImage(spr,southX-man.anchorX*scale,southY-man.anchorY*scale,512*scale,512*scale);
+    }else if(b.type==='farm'){
+      const p=(xx,yy)=>worldToScreen(xx,yy);
+      ctx.fillStyle=seasonInfo().winter?'#9a8a6a':'#c9a83a';
+      ctx.beginPath();ctx.moveTo(...p(b.x,b.y));ctx.lineTo(...p(b.x+b.w,b.y));
+      ctx.lineTo(...p(b.x+b.w,b.y+b.h));ctx.lineTo(...p(b.x,b.y+b.h));ctx.closePath();ctx.fill();
+      ctx.strokeStyle='#8a7a2a';ctx.lineWidth=2*z;
+      for(let i=1;i<4;i++){ctx.beginPath();
+        ctx.moveTo(...p(b.x+i*b.w/4,b.y));ctx.lineTo(...p(b.x+i*b.w/4,b.y+b.h));ctx.stroke()}
+    }else{
+      const[wall,roof]=BUILD_STYLE[b.type]||['#d9c39a','#8a5a35'];
+      const height=b.type==='tc'||b.type==='chiefHall'?58:b.type==='tower'||b.type==='barbTower'?74:b.type==='temple'?48:38;
+      isoBox(b.x+.15,b.y+.15,b.w-.3,b.h-.3,height,wall,roof);
+      /* prapor */
+      const topY=sy-(height+Math.min(b.w,b.h)*9)*z;
+      ctx.strokeStyle='#3d2a1a';ctx.lineWidth=2*z;
+      ctx.beginPath();ctx.moveTo(sx,topY+6*z);ctx.lineTo(sx,topY-12*z);ctx.stroke();
+      ctx.fillStyle=b.side==='player'?'#a03a2a':'#2a4a6b';
+      ctx.beginPath();ctx.moveTo(sx,topY-12*z);ctx.lineTo(sx+13*z,topY-8*z);ctx.lineTo(sx,topY-4*z);ctx.closePath();ctx.fill();
+      if(b.type==='house'||b.type==='tc'||b.type==='tent'||b.type==='chiefHall'){
+        const chx=sx+(b.w*7)*z,chy=sy-(height+8)*z;
+        ctx.fillStyle='#8a7a68';ctx.fillRect(chx-3.5*z,chy-13*z,7*z,14*z);
+        ctx.fillStyle='#6b5a48';ctx.fillRect(chx-4.5*z,chy-15*z,9*z,3.5*z);
+      }
     }
   }
   if(b.built<1){
@@ -3238,7 +3634,7 @@ function initUI(){
 }
 if(typeof document!=='undefined'&&document.getElementById('game'))initUI();
 globalThis.VB={newGame,step,UNITS,BUILDINGS,AGES,TECHS,SHIPMENTS,SPRITE_MANIFEST,BRIDGE,orderMove,orderAttack,orderGather,
-  orderBuild,orderRepair,cancelQueue,commandSelected,hitTest,pointInBuilding,bridgeLift,vecToDir8,isWater,isBridge,canPlaceAt,findPath,
+  orderBuild,orderRepair,cancelQueue,commandSelected,hitTest,pointInBuilding,bridgeLift,vecToDir8,isWater,isBridge,isPath,nearPath,wallNeighbors,canPlaceAt,findPath,
   damageOf,isNode,selectArmy,armyAttack,armyDefend,
   trainUnit,placeBuilding,advanceAge,researchTech,takeShipment,spawnWave,popUsed,popCap,autoGather,
   get G(){return G}};

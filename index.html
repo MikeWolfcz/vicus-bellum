@@ -1008,8 +1008,11 @@ function drawBuilding(b,vis){
     ctx.beginPath();ctx.moveTo(sx,topY+6*z);ctx.lineTo(sx,topY-12*z);ctx.stroke();
     ctx.fillStyle=b.side==='player'?'#a03a2a':'#2a4a6b';
     ctx.beginPath();ctx.moveTo(sx,topY-12*z);ctx.lineTo(sx+13*z,topY-8*z);ctx.lineTo(sx,topY-4*z);ctx.closePath();ctx.fill();
-    ctx.font=`${15*z}px serif`;ctx.textAlign='center';
-    ctx.fillText(d.icon,sx,sy+4*z);
+    if(b.type==='house'||b.type==='tc'||b.type==='tent'||b.type==='chiefHall'){
+      const chx=sx+(b.w*7)*z,chy=sy-(height+8)*z;
+      ctx.fillStyle='#8a7a68';ctx.fillRect(chx-3.5*z,chy-13*z,7*z,14*z);
+      ctx.fillStyle='#6b5a48';ctx.fillRect(chx-4.5*z,chy-15*z,9*z,3.5*z);
+    }
   }
   if(b.built<1){
     ctx.strokeStyle='#7a5230';ctx.lineWidth=2.4*z;
@@ -1152,7 +1155,7 @@ function drawUnit(u){
       ctx.closePath();ctx.fill();
     }else{
       ctx.strokeStyle=worker?'#6b5233':'#3d2a1a';ctx.lineWidth=3.6*z*big;
-      const lp=moving?Math.sin(u.anim)*5*z:2*z;
+      const lp=moving?Math.sin(u.anim)*5.5*z:3.6*z;
       ctx.beginPath();ctx.moveTo(sx,baseY-11*z*big);ctx.lineTo(sx-lp,baseY);ctx.stroke();
       ctx.beginPath();ctx.moveTo(sx,baseY-11*z*big);ctx.lineTo(sx+lp,baseY);ctx.stroke();
     }
@@ -1205,6 +1208,11 @@ function drawUnit(u){
     /* nástroj / zbraň */
     ctx.strokeStyle='#d8d8d8';ctx.lineWidth=2.4*z;
     const wx=sx+u.face*9*z*big,wy=baseY-19*z*big;
+    /* paže */
+    ctx.strokeStyle='#e8b88a';ctx.lineWidth=3*z*big;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(sx+u.face*4*z*big,baseY-22*z*big);ctx.lineTo(wx,wy);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(sx-u.face*4*z*big,baseY-22*z*big);
+    ctx.lineTo(sx-u.face*10*z*big,baseY-17*z*big);ctx.stroke();
     if(worker){
       /* sekera/krumpáč: při těžbě se houpe */
       const swing=gathering?Math.sin(G.t*7+u.id)*.9:0;

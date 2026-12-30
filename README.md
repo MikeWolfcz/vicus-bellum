@@ -41,8 +41,16 @@ za přízeň Říma (získáváš ji bojem a stavěním) si vyžádáš posily n
 
 ## Technicky
 
-Jeden HTML soubor (`index.html`), žádný build, žádné závislosti. Canvas 2D,
-A* pathfinding, procedurální zvuk. Herní logika jde testovat headless:
+Hra je v `index.html` (canvas 2D, A* pathfinding, procedurální zvuk).
+Budovy jsou 3D modely z **Blenderu** předrenderované jako izometrické sprity
+v `assets/buildings/`; když se sprit nenačte, hra budovu nakreslí procedurálně.
+Modely jde přegenerovat:
+
+```bash
+blender -b --python tools/blender_buildings.py
+```
+
+Herní logika jde testovat headless:
 
 ```bash
 node test.js

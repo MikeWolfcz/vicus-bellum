@@ -1,0 +1,107 @@
+{
+ "tc": {
+  "anchorX": 256.0,
+  "anchorY": 469.4,
+  "footW": 397.1,
+  "w": 3,
+  "h": 3
+ },
+ "house": {
+  "anchorX": 256.0,
+  "anchorY": 447.3,
+  "footW": 359.3,
+  "w": 2,
+  "h": 2
+ },
+ "tower": {
+  "anchorX": 256.0,
+  "anchorY": 410.1,
+  "footW": 122.4,
+  "w": 1,
+  "h": 1
+ },
+ "storehouse": {
+  "anchorX": 256.0,
+  "anchorY": 437.8,
+  "footW": 359.3,
+  "w": 2,
+  "h": 2
+ },
+ "farm": {
+  "anchorX": 256.0,
+  "anchorY": 366.2,
+  "footW": 359.3,
+  "w": 2,
+  "h": 2
+ },
+ "barracks": {
+  "anchorX": 217.9,
+  "anchorY": 435.6,
+  "footW": 381.1,
+  "w": 3,
+  "h": 2
+ },
+ "range": {
+  "anchorX": 217.9,
+  "anchorY": 429.7,
+  "footW": 381.1,
+  "w": 3,
+  "h": 2
+ },
+ "stable": {
+  "anchorX": 217.9,
+  "anchorY": 425.4,
+  "footW": 381.1,
+  "w": 3,
+  "h": 2
+ },
+ "workshop": {
+  "anchorX": 256.0,
+  "anchorY": 438.6,
+  "footW": 397.1,
+  "w": 3,
+  "h": 3
+ },
+ "temple": {
+  "anchorX": 256.0,
+  "anchorY": 454.5,
+  "footW": 359.3,
+  "w": 2,
+  "h": 2
+ },
+ "wall": {
+  "anchorX": 256.0,
+  "anchorY": 412.9,
+  "footW": 279.6,
+  "w": 1,
+  "h": 1
+ },
+ "gate": {
+  "anchorX": 256.0,
+  "anchorY": 417.1,
+  "footW": 222.7,
+  "w": 1,
+  "h": 1
+ },
+ "chiefHall": {
+  "anchorX": 256.0,
+  "anchorY": 476.5,
+  "footW": 394.7,
+  "w": 3,
+  "h": 3
+ },
+ "tent": {
+  "anchorX": 256.0,
+  "anchorY": 415.0,
+  "footW": 359.3,
+  "w": 2,
+  "h": 2
+ },
+ "barbTower": {
+  "anchorX": 256.0,
+  "anchorY": 410.5,
+  "footW": 129.4,
+  "w": 1,
+  "h": 1
+ }
+}

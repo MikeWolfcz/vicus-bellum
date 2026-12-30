@@ -109,5 +109,189 @@ ok('dlouhá simulace: žádné NaN, hra běží (t='+Math.round(G.t)+'s, jednote
 console.log('STAV po simulaci: doba',VB.AGES[G.age].name,'vlna',G.wave,'zabito',G.kills,
   'ztráty',G.losses,'suroviny',JSON.stringify(Object.fromEntries(
   Object.entries(G.res).map(([k,v])=>[k,Math.round(v)]))));
+
+/* ================= NOVÉ TESTY ================= */
+
+/* 1. Řeka, kamenný most a brody */
+G=VB.newGame();
+let waterTile=null,bridgeTile=null,fordTiles=[];
+for(let y=0;y<52;y++)for(let x=0;x<52;x++){
+  const tv=G.terrain[y*52+x];
+  if(tv===1&&!waterTile)waterTile={x,y};
+  if(tv===3&&!bridgeTile)bridgeTile={x,y};
+  if(tv===2)fordTiles.push({x,y});
+}
+ok('řeka obsahuje vodu, kamenný most i brody',!!waterTile && !!bridgeTile && fordTiles.length>=2);
+G.explored.fill(1);
+ok('na vodě nelze stavět',!VB.canPlaceAt('house',waterTile.x,waterTile.y).ok);
+ok('na mostě nelze stavět',!VB.canPlaceAt('house',bridgeTile.x,bridgeTile.y).ok);
+const pBridge=VB.findPath(20,25,31,25,false,'player');
+ok('cesta přes hlavní kamenný most existuje',!!pBridge&&pBridge.length>0);
+const pNorthFord=VB.findPath(8,14,16,12,false,'player');
+ok('cesta přes severní brod existuje',!!pNorthFord&&pNorthFord.length>0);
+const pSouthFord=VB.findPath(34,39,42,37,false,'player');
+ok('cesta přes jižní brod existuje',!!pSouthFord&&pSouthFord.length>0);
+ok('cesta přes řeku nevede vodou',pBridge.every(p=>!VB.isWater(p.x,p.y)));
+
+/* 2. A* k 3x3 budově */
+const tc3=G.buildings.find(b=>b.type==='tc');
+const pTC=VB.findPath(tc3.x-2,tc3.y+1,tc3.x+1.5,tc3.y+1.5,tc3,'player');
+ok('A* najde cestu ke kraji 3x3 radnice',!!pTC&&pTC.length>0);
+const hall3=G.buildings.find(b=>b.type==='chiefHall');
+const siegeLeg=G.units.find(u=>u.type==='legionary');
+siegeLeg.x=hall3.x-1.5;siegeLeg.y=hall3.y+1.5;siegeLeg.hp=siegeLeg.maxHp;
+G.units.filter(u=>u.side==='enemy').forEach(u=>{u.dead=true;G.byIdMap.delete(u.id)});
+G.units=G.units.filter(u=>!u.dead);
+G.buildings.filter(b=>b.side==='enemy'&&b.type!=='chiefHall').forEach(b=>{b.dead=true;G.byIdMap.delete(b.id)});
+G.buildings=G.buildings.filter(b=>!b.dead);
+const hallHp0=hall3.hp;
+VB.orderAttack(siegeLeg,hall3);
+sim(10);
+ok('legionář dojde a poškodí 3x3 náčelníkovu síň',hall3.hp<hallHp0);
+
+/* 3. Suroviny: commandSelected, vyčerpaný uzel, ovce, ochrana před praním surovin */
+G=VB.newGame();
+const w0=G.units.find(u=>u.type==='villager');
+const tree0=G.nodes.find(n=>n.kind==='tree');
+const gold0=G.nodes.find(n=>n.kind==='gold');
+ok('isNode správně pozná surovinu',VB.isNode(tree0)&&!VB.isNode(w0));
+G.selected=new Set([w0.id]);
+VB.commandSelected(tree0.x,tree0.y,tree0);
+ok('commandSelected pošle vesničana těžit strom',w0.order==='gather'&&w0.nodeId===tree0.id);
+w0.carry='wood';w0.carryAmt=8;
+VB.orderGather(w0,gold0);
+ok('přepnutí na zlato vynuluje nesené dřevo',w0.carryAmt===0&&w0.carry===null);
+/* vyčerpaný uzel -> přepnutí na jiný stejné suroviny */
+const treeA=G.nodes.filter(n=>n.kind==='tree')[0];
+const treeB=G.nodes.filter(n=>n.kind==='tree'&&n.id!==treeA.id).sort((a,b)=>Math.hypot(a.x-treeA.x,a.y-treeA.y)-Math.hypot(b.x-treeA.x,b.y-treeA.y))[0];
+w0.x=treeA.x-1;w0.y=treeA.y;
+VB.orderGather(w0,treeA);
+treeA.amt=0;
+sim(1);
+ok('po vyčerpání stromu vesničan přejde na další strom',w0.order==='gather'&&w0.nodeId!==treeA.id&&!!treeB);
+/* autoGather umí ovce jako zdroj jídla */
+G=VB.newGame();
+G.nodes=G.nodes.filter(n=>n.kind!=='berry');
+const wFood=G.units.find(u=>u.type==='villager');
+G.res.food=0;G.res.wood=500;G.res.stone=500;G.res.gold=500;
+ok('autoGather zvolí ovci jako zdroj jídla',VB.autoGather(wFood)&&wFood.gatherKind==='sheep');
+
+/* 4. Nedostavěné pole: stavba -> automatické farmaření; pole je průchozí */
+G=VB.newGame();
+G.res.wood+=500;
+const farm=VB.placeBuilding('farm',13,38);
+const wf=G.units.find(u=>u.type==='villager');
+wf.x=farm.x-1;wf.y=farm.y+1;
+G.selected=new Set([wf.id]);
+VB.commandSelected(farm.x+1,farm.y+1,farm);
+ok('pravý klik na nedostavěné pole dá rozkaz stavět',wf.order==='build'&&wf.buildId===farm.id);
+sim(14);
+ok('po dostavění pole začne vesničan farmařit',farm.built>=1&&G.units.some(u=>u.order==='farm'&&u.buildId===farm.id));
+sim(11);
+ok('farmář odevzdává nebo dál sklízí obilí z pole',G.units.some(u=>(u.order==='farm'||u.order==='return')&&u.buildId===farm.id));
+const pFarm=VB.findPath(farm.x-1,farm.y+1,farm.x+3,farm.y+1,false,'player');
+ok('pole je průchozí pro jednotky',!!pFarm&&pFarm.some(p=>p.x>=farm.x&&p.x<farm.x+farm.w&&p.y>=farm.y&&p.y<farm.y+farm.h));
+
+/* 5. Oprava budovy */
+const tcRep=G.buildings.find(b=>b.type==='tc');
+tcRep.hp=tcRep.maxHp-300;
+const hpBeforeRep=tcRep.hp;
+const wr=G.units.find(u=>u.type==='villager'&&u.id!==wf.id);
+wr.x=tcRep.x-1;wr.y=tcRep.y+1;
+VB.orderRepair(wr,tcRep);
+sim(12);
+ok('oprava zvýší HP poškozené budovy',tcRep.hp>hpBeforeRep+100);
+
+/* 6. Zrušení fronty výroby vrátí suroviny a populaci */
+G=VB.newGame();
+G.res.food=300;G.res.wood=300;
+const tcQ=G.buildings.find(b=>b.type==='tc');
+const foodQ0=G.res.food,popQ0=VB.popUsed();
+VB.trainUnit(tcQ,'villager');
+ok('výroba odečte jídlo a zabere pop',G.res.food===foodQ0-50&&VB.popUsed()===popQ0+1);
+ok('cancelQueue vrátí jídlo i pop',VB.cancelQueue(tcQ)&&G.res.food===foodQ0&&VB.popUsed()===popQ0);
+
+/* 7. Kamenné hradby a brány v době MVNICIPIVM */
+G=VB.newGame();
+G.age=2;G.res.stone=500;G.res.gold=300;
+const sGate=VB.placeBuilding('stoneGate',13,38);
+const sWall=VB.placeBuilding('stoneWall',14,38);
+ok('kamenná hradba a brána založeny v době MVNICIPIVM',!!sGate&&!!sWall);
+sGate.built=1;sGate.hp=sGate.maxHp;sWall.built=1;sWall.hp=sWall.maxHp;
+const pPlayerGate=VB.findPath(13.5,36.5,13.5,40.5,false,'player');
+const pEnemyGate=VB.findPath(13.5,36.5,13.5,40.5,false,'enemy');
+ok('hráč projde kamennou bránou přímo',!!pPlayerGate&&pPlayerGate.some(p=>Math.floor(p.x)===13&&Math.floor(p.y)===38));
+ok('nepřítel je kamennou bránou blokován',!pEnemyGate||!pEnemyGate.some(p=>Math.floor(p.x)===13&&Math.floor(p.y)===38));
+const swHp0=sWall.maxHp;
+VB.researchTech('masonry');
+ok('kamenné zdivo navýší HP kamenné hradby o 40 %',Math.abs(sWall.maxHp-swHp0*1.4)<1);
+
+/* 8. Breach AI: vlna probourá uzavřenou hradbu */
+G=VB.newGame();
+const tcW=G.buildings.find(b=>b.type==='tc');
+for(let x=tcW.x-2;x<=tcW.x+tcW.w+1;x++){
+  for(let y=tcW.y-2;y<=tcW.y+tcW.h+1;y++){
+    if(x===tcW.x-2||x===tcW.x+tcW.w+1||y===tcW.y-2||y===tcW.y+tcW.h+1){
+      const wb={id:9000+x*100+y,kind:'building',type:'wall',side:'player',x,y,w:1,h:1,hp:120,maxHp:480,built:1,queue:[],cool:0,rally:null,dead:false,ageUp:0};
+      G.buildings.push(wb);G.byIdMap.set(wb.id,wb);
+    }
+  }
+}
+const wallCount0=G.buildings.filter(b=>b.side==='player'&&b.type==='wall').length;
+const breacher={id:88881,kind:'unit',type:'axeman',side:'enemy',x:tcW.x-4,y:tcW.y+1.5,hp:95,maxHp:95,
+  path:null,order:'idle',target:null,nodeId:null,gatherKind:null,gatherPos:null,carry:null,carryAmt:0,cool:0,attackAnimT:0,fleeCool:0,repathT:0,stuckT:0,lastX:0,lastY:0,harvestT:0,buildId:null,guard:null,face:1,anim:0,dead:false,attackMove:null,breaching:false,home:null,idleT:0};
+G.units.push(breacher);G.byIdMap.set(breacher.id,breacher);
+VB.orderMove(breacher,tcW.x+1.5,tcW.y+1.5,true);
+sim(20);
+const wallCount1=G.buildings.filter(b=>b.side==='player'&&b.type==='wall').length;
+ok('breach AI probourá nepřátelskou hradbu',wallCount1<wallCount0);
+
+/* 9. Augur léčí v idle i během attack-move */
+G=VB.newGame();
+const hurtAlly=G.units.find(u=>u.type==='legionary');
+hurtAlly.x=25;hurtAlly.y=25;hurtAlly.hp=30;
+const aug={id:88882,kind:'unit',type:'augur',side:'player',x:23,y:25,hp:60,maxHp:60,
+  path:null,order:'idle',target:null,nodeId:null,gatherKind:null,gatherPos:null,carry:null,carryAmt:0,cool:0,attackAnimT:0,fleeCool:0,repathT:0,stuckT:0,lastX:23,lastY:25,harvestT:0,buildId:null,guard:null,face:1,anim:0,dead:false,attackMove:null,breaching:false,home:null,idleT:0};
+G.units.push(aug);G.byIdMap.set(aug.id,aug);
+sim(4);
+ok('augur léčí zraněného spojence v idle',hurtAlly.hp>45);
+hurtAlly.hp=30;
+VB.orderMove(aug,28,25,true);
+sim(4);
+ok('augur léčí zraněného spojence při attack-move',hurtAlly.hp>45);
+
+/* 10. Protisystém a priorita beranidla na budovy */
+G=VB.newGame();
+const makeTmp=(t,s,x,y)=>({id:70000+Math.floor(Math.random()*9999),kind:'unit',type:t,side:s,x,y,hp:VB.UNITS[t].hp,maxHp:VB.UNITS[t].hp,
+  path:null,order:'idle',target:null,nodeId:null,gatherKind:null,gatherPos:null,carry:null,carryAmt:0,cool:0,attackAnimT:0,fleeCool:0,repathT:0,stuckT:0,lastX:x,lastY:y,harvestT:0,buildId:null,guard:null,face:1,anim:0,dead:false,attackMove:null,breaching:false,home:null,idleT:0});
+const tLeg=makeTmp('legionary','player',20,20),tSpear=makeTmp('germanSpear','enemy',21,20),tCav=makeTmp('barbCavalry','enemy',21,20),tPSpear=makeTmp('spearman','player',20,20),tSling=makeTmp('slinger','player',20,20),tArch=makeTmp('barbArcher','enemy',21,20);
+ok('legionář má bonus proti kopiníkovi',VB.damageOf(tLeg,tSpear)>VB.UNITS.legionary.dmg);
+ok('kopiník má výrazný bonus proti jízdě',VB.damageOf(tPSpear,tCav)>=VB.UNITS.spearman.dmg*2.5);
+ok('prakovník má bonus proti lučištníkovi',VB.damageOf(tSling,tArch)>VB.UNITS.slinger.dmg*1.5);
+const tRam=makeTmp('ram','player',39,14);
+G.units.push(tRam);G.byIdMap.set(tRam.id,tRam);
+const eTower=G.buildings.find(b=>b.type==='barbTower');
+const eTowerHp0=eTower.hp;
+VB.orderMove(tRam,45,14,true);
+sim(8);
+ok('beranidlo při attack-move útočí na budovu',eTower.hp<eTowerHp0);
+
+/* 11. Balance: pasivní kolonie prohraje, připravená římská armáda vyhraje */
+G=VB.newGame();
+for(let t=0;t<1080&&!G.over;t+=0.1)VB.step(0.1);
+ok('balance: nebráněná kolonie může prohrát (t='+Math.round(G.t)+'s, vlna '+G.wave+')',G.over==='lose');
+
+G=VB.newGame();
+G.age=2;G.techs={weapons:true,armor:true,masonry:true};
+for(const[type,cnt]of[['legionary',10],['archer',6],['ram',2],['augur',2]]){
+  for(let i=0;i<cnt;i++){
+    const u=makeTmp(type,'player',24+(i%5)*.7,24+Math.floor(i/5)*.7);
+    G.units.push(u);G.byIdMap.set(u.id,u);
+  }
+}
+VB.armyAttack();
+for(let t=0;t<240&&!G.over;t+=0.1)VB.step(0.1);
+ok('balance: římská armáda doby MVNICIPIVM dokáže vyhrát (t='+Math.round(G.t)+'s)',G.over==='win');
+
 console.log(fails?('RESULT: '+fails+' FAILURES'):'RESULT: ALL PASS');
 process.exit(fails?1:0);

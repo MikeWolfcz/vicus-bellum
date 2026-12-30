@@ -18,6 +18,18 @@ ok('nepřítel má Galy i Germány',
   G.units.some(u=>u.type==='chief'));
 ok('roster jednotek >= 18 typů',Object.keys(VB.UNITS).length>=18);
 
+/* auto těžba bez rozkazů */
+const woodA=G.res.wood,foodA=G.res.food;
+sim(90);
+ok('auto těžba: dřevo přibývá samo (+'+Math.round(G.res.wood-woodA)+')',G.res.wood>woodA+30);
+ok('auto těžba: jídlo přibývá samo (+'+Math.round(G.res.food-foodA)+')',G.res.food>foodA+20);
+/* postavení vedle suroviny = těžba */
+const vNear=G.units.find(u=>u.type==='villager');
+const stoneNode=G.nodes.find(n=>n.kind==='stone');
+VB.orderMove(vNear,stoneNode.x+1,stoneNode.y,false);
+ok('vesničan poslaný vedle kamene začne těžit',vNear.order==='gather');
+G=VB.newGame();
+
 /* těžba */
 const villagers=G.units.filter(u=>u.type==='villager');
 const trees=G.nodes.filter(n=>n.kind==='tree').sort((a,b)=>Math.hypot(a.x-10,a.y-41)-Math.hypot(b.x-10,b.y-41));

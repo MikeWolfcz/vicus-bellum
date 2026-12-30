@@ -37,6 +37,7 @@ za přízeň Říma (získáváš ji bojem a stavěním) si vyžádáš posily n
   kolečko zoom, šipky posun mapy.
 - **Klávesy:** `A` vybrat armádu, `H` radnice, mezerník pauza, `Esc` zrušit.
 - Tlačítka **Armáda / Útok / Obrana** dávají hromadné rozkazy bez mikroovládání.
+- **Auto těžba** (zapnutá od startu, jde vypnout): volní vesničané si sami najdou surovinu. Vesničan poslaný vedle stromu/kamene/zlata/bobulí začne těžit; nad hlavou vidíš ikonu a kolik nese.
 
 ## Technicky
 

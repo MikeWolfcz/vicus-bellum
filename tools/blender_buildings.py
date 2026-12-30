@@ -339,8 +339,8 @@ def build_tent():
 BUILDERS = {
     "tc": (build_tc, 3, 3), "house": (build_house, 2, 2),
     "storehouse": (build_storehouse, 2, 2), "farm": (build_farm, 2, 2),
-    "barracks": (build_barracks, 3, 2), "range": (build_range, 3, 2),
-    "stable": (build_stable, 3, 2), "workshop": (build_workshop, 3, 3),
+    "barracks": (build_barracks, 2, 3), "range": (build_range, 2, 3),
+    "stable": (build_stable, 2, 3), "workshop": (build_workshop, 3, 3),
     "temple": (build_temple, 2, 2), "tower": (build_tower, 1, 1),
     "wall": (build_wall, 1, 1), "gate": (build_gate, 1, 1),
     "chiefHall": (build_chief_hall, 3, 3), "tent": (build_tent, 2, 2),
@@ -411,9 +411,10 @@ def main():
         span = max((w + h) * 0.72 + 1.15, (max_z + 0.7) * 1.28)
         aim_camera(cam, (0, 0, max_z * 0.42), span)
         bpy.context.view_layer.update()
-        corners = [Vector((sx * w/2, sy * h/2, 0)) for sx in (-1, 1) for sy in (-1, 1)]
+        # kamera (+0.612, +0.612, +0.5): Blender +X = hra +Y (h), Blender +Y = hra +X (w)
+        corners = [Vector((sx * h/2, sy * w/2, 0)) for sx in (-1, 1) for sy in (-1, 1)]
         pts = [world_to_camera_view(scene, cam, c) for c in corners]
-        south = world_to_camera_view(scene, cam, Vector((w/2, h/2, 0)))
+        south = world_to_camera_view(scene, cam, Vector((h/2, w/2, 0)))
         foot_w = (max(p.x for p in pts) - min(p.x for p in pts)) * RES
         manifest[name] = {
             "anchorX": round(south.x * RES, 1),

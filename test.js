@@ -293,6 +293,138 @@ VB.armyAttack();
 for(let t=0;t<240&&!G.over;t+=0.1)VB.step(0.1);
 ok('balance: římská armáda doby MVNICIPIVM dokáže vyhrát (t='+Math.round(G.t)+'s)',G.over==='win');
 
+/* 12. Kolo 2: orientace budov w×h a hitTest včetně střechy */
+G=VB.newGame();
+G.explored.fill(1);G.res.wood+=1000;
+G.units=[];G.byIdMap.clear();G.buildings.forEach(b=>G.byIdMap.set(b.id,b));
+const manifestOk=Object.entries(VB.SPRITE_MANIFEST).every(([k,v])=>VB.BUILDINGS[k]&&VB.BUILDINGS[k].w===v.w&&VB.BUILDINGS[k].h===v.h);
+ok('SPRITE_MANIFEST rozměry w×h odpovídají BUILDINGS',manifestOk);
+const bar2=VB.placeBuilding('barracks',20,30);
+const rng2=VB.placeBuilding('range',25,30);
+ok('kasárna a střelnice mají půdorys 2×3',!!bar2&&bar2.w===2&&bar2.h===3&&!!rng2&&rng2.w===2&&rng2.h===3&&VB.BUILDINGS.stable.w===2&&VB.BUILDINGS.stable.h===3);
+const cornerHits=(b)=>{
+  const pts=[[b.x+.1,b.y+.1],[b.x+b.w-.1,b.y+.1],[b.x+b.w-.1,b.y+b.h-.1],[b.x+.1,b.y+b.h-.1],[b.x+b.w/2,b.y+b.h/2]];
+  return pts.every(([px,py])=>VB.hitTest(px,py)===b);
+};
+ok('hitTest zasáhne všechny 4 rohy i střed kasáren',cornerHits(bar2));
+ok('hitTest zasáhne všechny 4 rohy i střed střelnice',cornerHits(rng2));
+ok('hitTest zasáhne střechu nad půdorysem kasáren',VB.hitTest(bar2.x+bar2.w/2-1.1,bar2.y+bar2.h/2-1.1)===bar2);
+ok('hitTest zasáhne střechu nad půdorysem střelnice',VB.hitTest(rng2.x+rng2.w/2-1.1,rng2.y+rng2.h/2-1.1)===rng2);
+ok('hitTest nezasáhne místo mimo budovu',VB.hitTest(bar2.x-2.5,bar2.y+bar2.h+1.5)===null);
+/* přední budova má přednost před zadní při překryvu střechy */
+G.age=1;G.res.stone+=200;
+const backB=VB.placeBuilding('house',18,32);
+const frontB=VB.placeBuilding('tower',20,34);
+ok('při překryvu střechy vyhrává přední budova',!!backB&&!!frontB&&VB.hitTest(backB.x+1.2,backB.y+1.2)===frontB);
+
+/* 13. Kolo 2: římský kamenný most — výška a hloubkové řazení */
+G=VB.newGame();
+ok('bridgeLift je 0 mimo most',VB.bridgeLift(10,41)===0&&VB.bridgeLift(40,10)===0);
+const midLift=VB.bridgeLift(26.15,25.15);
+const rampLift=VB.bridgeLift(24.7,26.6);
+ok('bridgeLift roste na nájezdu a vrcholí nad oblouky ('+Math.round(midLift)+' px)',rampLift>0&&rampLift<midLift&&midLift>16);
+ok('jednotka na mostě se hloubkově řadí mezi oba parapety',VB.BRIDGE.deckS0<(26.15+25.15)&&(26.15+25.15)<VB.BRIDGE.deckS1);
+
+/* 14. Kolo 2: boj víc jednotek proti jednomu cíli (obklíčení + střelci) */
+const runCombatTest=(nLeg,nArch)=>{
+  G=VB.newGame();
+  G.units=[];G.nodes=[];G.projectiles=[];G.byIdMap.clear();
+  G.buildings.forEach(b=>G.byIdMap.set(b.id,b));
+  const target=makeTmp('chief','enemy',20.5,33.5);
+  target.hp=2000;target.maxHp=2000;target.cool=999;target.guard=null;
+  G.units.push(target);G.byIdMap.set(target.id,target);
+  const melee=[];
+  for(let i=0;i<nLeg;i++){
+    const u=makeTmp('legionary','player',16.5,32.5+i*.7);
+    u.hp=500;u.maxHp=500;u.cool=0;
+    G.units.push(u);G.byIdMap.set(u.id,u);
+    VB.orderAttack(u,target);melee.push(u);
+  }
+  const ranged=[];
+  for(let i=0;i<nArch;i++){
+    const u=makeTmp('archer','player',15.0,32.8+i*.9);
+    u.hp=500;u.maxHp=500;u.cool=0;
+    G.units.push(u);G.byIdMap.set(u.id,u);
+    VB.orderAttack(u,target);ranged.push(u);
+  }
+  let sawProj=false;
+  for(let t=0;t<9;t+=0.1){VB.step(0.1);if(G.projectiles.length)sawProj=true}
+  const inMelee=melee.filter(u=>Math.hypot(u.x-target.x,u.y-target.y)<1.35).length;
+  return{dmg:2000-target.hp,inMelee,sawProj};
+};
+const c1=runCombatTest(1,0);
+const c5=runCombatTest(3,2);
+ok('3 legionáři + 2 lučištníci obklíčí cíl a působí >2,5× více škody ('+Math.round(c5.dmg)+' vs '+Math.round(c1.dmg)+')',
+  c5.inMelee===3&&c5.sawProj&&c5.dmg>c1.dmg*2.5);
+
+/* 15. Kolo 2: lokální vyhýbání (protisměrné skupiny přes most) a shluk 10 jednotek */
+G=VB.newGame();
+G.units=[];G.nodes=[];G.byIdMap.clear();
+G.buildings.forEach(b=>G.byIdMap.set(b.id,b));
+const grpA=[],grpB=[];
+for(let i=0;i<4;i++){
+  const a=makeTmp('legionary','player',22.2+(i%2)*.7,27.0+Math.floor(i/2)*.7);
+  G.units.push(a);G.byIdMap.set(a.id,a);VB.orderMove(a,29.0,22.0,false);grpA.push(a);
+  const b=makeTmp('spearman','player',28.6+(i%2)*.7,22.0+Math.floor(i/2)*.7);
+  G.units.push(b);G.byIdMap.set(b.id,b);VB.orderMove(b,22.2,27.2,false);grpB.push(b);
+}
+let fellInWater=false;
+for(let t=0;t<35;t+=0.1){
+  VB.step(0.1);
+  if([...grpA,...grpB].some(u=>VB.isWater(u.x,u.y)))fellInWater=true;
+}
+const arrivedA=grpA.every(u=>Math.hypot(u.x-29.0,u.y-22.0)<4.0);
+const arrivedB=grpB.every(u=>Math.hypot(u.x-22.2,u.y-27.2)<4.0);
+ok('dvě protisměrné skupiny přes most se minou a dorazí',!fellInWater&&arrivedA&&arrivedB);
+
+G=VB.newGame();
+G.units=[];G.nodes=[];G.byIdMap.clear();
+G.buildings.forEach(b=>G.byIdMap.set(b.id,b));
+const crowd=[];
+for(let i=0;i<10;i++){
+  const u=makeTmp('legionary','player',16+(i%5)*.8,30+Math.floor(i/5)*.8);
+  G.units.push(u);G.byIdMap.set(u.id,u);VB.orderMove(u,20.5,35.5,false);crowd.push(u);
+}
+sim(22);
+const crowdOk=crowd.every(u=>u.order==='idle'&&Math.hypot(u.x-20.5,u.y-35.5)<3.8&&!VB.isWater(u.x,u.y));
+ok('10 jednotek na jeden bod se rozprostře a nezasekne',crowdOk);
+
+/* 16. Kolo 2: 8 směrů postav a zvířat + 5snímkové pruhy PNG */
+ok('vecToDir8 mapuje všech 8 směrů světa',
+  VB.vecToDir8(1,1)===0&&VB.vecToDir8(1,0)===1&&VB.vecToDir8(1,-1)===2&&VB.vecToDir8(0,-1)===3&&
+  VB.vecToDir8(-1,-1)===4&&VB.vecToDir8(-1,0)===5&&VB.vecToDir8(-1,1)===6&&VB.vecToDir8(0,1)===7);
+G=VB.newGame();
+G.units=[];G.nodes=[];G.byIdMap.clear();
+G.buildings.forEach(b=>G.byIdMap.set(b.id,b));
+const du=makeTmp('legionary','player',20,33);du.dir=0;
+G.units.push(du);G.byIdMap.set(du.id,du);
+VB.orderMove(du,24,29,false); /* východ (dx=+4,dy=-4 -> dir=2) */
+sim(4);
+const dirEast=du.dir;
+sim(3);
+const dirKept=du.dir;
+const en=makeTmp('gaul','enemy',du.x-2,du.y-2);en.cool=999;en.hp=500;en.maxHp=500;
+G.units.push(en);G.byIdMap.set(en.id,en);
+VB.orderAttack(du,en);sim(0.3);
+ok('jednotka mění směr při pohybu, drží ho při stání a otáčí se k cíli útoku',dirEast===2&&dirKept===2&&du.dir===4);
+const pngSize=p=>{const b=fs.readFileSync(p);return[b.readUInt32BE(16),b.readUInt32BE(20)]};
+const dirFiles=[];
+for(const t of Object.keys(VB.UNITS)){
+  const frames=['idle','attack'];
+  if(VB.UNITS[t].cls!=='siege')frames.push('walk1','walk2');
+  if(t==='villager')frames.push('gather');
+  for(const f of frames)dirFiles.push('assets/units/'+t+'_'+f+'.png');
+}
+for(const a of['sheep_idle','sheep_graze','sheep_walk','deer_idle','deer_graze','boar'])
+  dirFiles.push('assets/nature/'+a+'.png');
+const badStrips=dirFiles.filter(f=>{
+  const fp=__dirname+'/'+f;
+  if(!fs.existsSync(fp))return true;
+  const[w,h]=pngSize(fp);
+  return w!==h*5;
+});
+ok('všech '+dirFiles.length+' směrových PNG má formát 5:1 pruhu',badStrips.length===0);
+
 
 /* DOM smoke test: initUI + klik na Do boje (chytá chyby jen v prohlížeči) */
 {

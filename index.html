@@ -812,8 +812,8 @@ function draw(){
   for(const p of G.particles){
     const[sx,sy]=worldToScreen(p.x,p.y);
     if(p.smoke){
-      ctx.globalAlpha=clamp(p.t/2.6,0,1)*.32;ctx.fillStyle=p.color;
-      ctx.beginPath();ctx.arc(sx,sy-52*z,(9-p.t*1.6)*z,0,7);ctx.fill();
+      ctx.globalAlpha=clamp(p.t/2.6,0,1)*.45;ctx.fillStyle=p.color;
+      ctx.beginPath();ctx.arc(sx,sy-74*z,(10-p.t*1.8)*z,0,7);ctx.fill();
     }else{
       ctx.globalAlpha=clamp(p.t,0,1);ctx.fillStyle=p.color;
       ctx.fillRect(sx-2*z,sy-16*z,4*z,4*z);
@@ -1095,12 +1095,14 @@ function drawUnit(u){
       ctx.beginPath();ctx.moveTo(sx-u.face*15*z,hy-3*z);
       ctx.quadraticCurveTo(sx-u.face*21*z,hy+3*z,sx-u.face*19*z,hy+11*z);ctx.stroke();
       /* nohy */
-      ctx.strokeStyle=u.side==='player'?'#6b4526':'#42301f';ctx.lineWidth=3.6*z;
-      for(const[ox,ph]of[[-10,0],[-7,3.1],[8,1.6],[11,4.7]]){
+      ctx.lineWidth=3.4*z;
+      for(const[ox,ph,far]of[[-10,0,1],[-6.5,3.1,0],[7.5,1.6,1],[11,4.7,0]]){
+        ctx.strokeStyle=far?'#4a3018':(u.side==='player'?'#6b4526':'#42301f');
         const swing=moving?Math.sin(u.anim*1.4+ph)*6*z:ox*.25*z;
-        ctx.beginPath();ctx.moveTo(sx+ox*z,hy+5*z);
-        ctx.lineTo(sx+(ox*.7)*z+swing*.4,sy-4*z);
-        ctx.lineTo(sx+ox*z+swing,sy);ctx.stroke();
+        const lift=far?-1.5*z:0;
+        ctx.beginPath();ctx.moveTo(sx+ox*z,hy+5*z+lift);
+        ctx.lineTo(sx+(ox*.7)*z+swing*.4,sy-4*z+lift);
+        ctx.lineTo(sx+ox*z+swing,sy+lift);ctx.stroke();
       }
       /* tělo */
       ctx.fillStyle=u.side==='player'?'#7a5230':'#4f3a28';
@@ -1138,13 +1140,15 @@ function drawUnit(u){
     const gathering=u.order==='gather'||u.order==='farm';
     /* nohy */
     if(d.cls==='cavalry'){
-      ctx.strokeStyle='#3d2a1a';ctx.lineWidth=3.8*z*big;ctx.lineCap='round';
+      ctx.strokeStyle='#3d2a1a';ctx.lineWidth=3.2*z*big;ctx.lineCap='round';
       for(const sideSign of[-1,1]){
         ctx.beginPath();
         ctx.moveTo(sx+sideSign*3*z,baseY-11*z*big);
-        ctx.lineTo(sx+sideSign*9.5*z,sy-13*z);
-        ctx.lineTo(sx+sideSign*10.5*z,sy-6*z);
+        ctx.lineTo(sx+sideSign*9*z,sy-14*z);
+        ctx.lineTo(sx+sideSign*9.5*z,sy-9*z);
         ctx.stroke();
+        ctx.fillStyle='#2b1d10';
+        ctx.fillRect(sx+sideSign*9.5*z-1*z,sy-10*z,4.5*z,2.6*z);
       }
       /* plášť */
       ctx.fillStyle=u.side==='player'?'#8a2f24':'#223d59';

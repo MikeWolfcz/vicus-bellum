@@ -88,6 +88,17 @@ G.res.wood+=500;const xp0=G.xp;
 VB.placeBuilding('wall',20,44);
 ok('palisáda bez XP',G.xp===xp0);
 
+/* kolize: ovce ani lidé neprocházejí budovami */
+const tcB=G.buildings.find(b=>b.type==='tc');
+const sheepN=G.nodes.find(n=>n.kind==='sheep');
+sheepN.x=tcB.x+1.5;sheepN.y=tcB.y+1.5;sheepN.homeX=sheepN.x;sheepN.homeY=sheepN.y;
+const stuck=G.units.find(u=>u.side==='player'&&!u.dead);
+stuck.x=tcB.x+1.5;stuck.y=tcB.y+1.5;stuck.order='idle';stuck.path=null;
+sim(2);
+const insideTC=e=>e.x>tcB.x&&e.x<tcB.x+tcB.w&&e.y>tcB.y&&e.y<tcB.y+tcB.h;
+ok('ovce vytlačena z budovy',!insideTC(sheepN));
+ok('jednotka vytlačena z budovy',!insideTC(stuck));
+
 /* vlna a dlouhá simulace bez pádu */
 VB.spawnWave();
 ok('vlna barbarů vyrazila',G.wave>=1&&G.units.some(u=>u.side==='enemy'&&u.order==='attackMove'));

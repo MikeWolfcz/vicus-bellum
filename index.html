@@ -2174,7 +2174,7 @@ function actionBtn(label,sub,fn,disabled,hot){
   b.onclick=()=>{fn();b.blur()};
   return b;
 }
-function refreshPanel(){
+function refreshPanel(force){
   if(typeof document==='undefined'||!G)return;
   const info=$('selInfo'),act=$('actions');
   if(!info||!act)return;

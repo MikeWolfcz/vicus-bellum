@@ -293,5 +293,42 @@ VB.armyAttack();
 for(let t=0;t<240&&!G.over;t+=0.1)VB.step(0.1);
 ok('balance: římská armáda doby MVNICIPIVM dokáže vyhrát (t='+Math.round(G.t)+'s)',G.over==='win');
 
+
+/* DOM smoke test: initUI + klik na Do boje (chytá chyby jen v prohlížeči) */
+{
+  const vm=require('vm');
+  const ctxP=new Proxy({canvas:{width:800,height:600}},{get(t,p){
+    if(p in t)return t[p];
+    if(p==='measureText')return()=>({width:10});
+    if(p==='createLinearGradient'||p==='createRadialGradient')return()=>({addColorStop(){}});
+    return ()=>{};},set(t,p,v){t[p]=v;return true}});
+  const mkEl=id=>({id,children:[],style:{},dataset:{},textContent:'',innerHTML:'',
+    classList:{add(){},remove(){},toggle(){},contains:()=>false},
+    addEventListener(){},setPointerCapture(){},appendChild(c){return c},
+    querySelector:()=>mkEl('q'),querySelectorAll:()=>[],
+    getBoundingClientRect:()=>({left:0,top:0,width:800,height:600}),
+    getContext:()=>ctxP,scrollTop:0,scrollHeight:100});
+  const els={};
+  const sandbox={console,setTimeout,clearTimeout,
+    document:{getElementById:id=>els[id]||(els[id]=mkEl(id)),createElement:mkEl,
+      querySelector:()=>mkEl('q'),querySelectorAll:()=>[],addEventListener(){},body:mkEl('body')},
+    window:{innerWidth:1280,innerHeight:800,devicePixelRatio:1,addEventListener(){},
+      matchMedia:()=>({matches:false,addEventListener(){}})},
+    navigator:{userAgent:'node',maxTouchPoints:0},
+    Image:class{set src(v){}},requestAnimationFrame:()=>{},
+    performance:{now:()=>Date.now()},
+    localStorage:{getItem:()=>null,setItem(){},removeItem(){}}};
+  sandbox.globalThis=sandbox;
+  let domOk=true,domErr='';
+  try{
+    vm.runInNewContext(script,sandbox);
+    if(typeof els['startBtn'].onclick!=='function')throw new Error('startBtn bez handleru');
+    els['startBtn'].onclick();
+    if(!sandbox.VB.G.started)throw new Error('hra se nespustila');
+    if(!els['rFood'].textContent||els['rFood'].textContent==='0')throw new Error('HUD nenaplněný');
+  }catch(e){domOk=false;domErr=e.message}
+  ok('DOM smoke: initUI, HUD a tlačítko Do boje'+(domErr?' ('+domErr+')':''),domOk);
+}
+
 console.log(fails?('RESULT: '+fails+' FAILURES'):'RESULT: ALL PASS');
 process.exit(fails?1:0);

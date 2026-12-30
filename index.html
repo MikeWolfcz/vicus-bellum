@@ -932,7 +932,7 @@ function drawNode(n){
       ?(n.moving?'sheep_walk':n.graze?'sheep_graze':'sheep_idle'):n.kind;
   const spr=NATURE_SPRITES[sprName];
   if(spr){
-    const base=n.kind==='tree'?108:n.kind==='sheep'?54:n.kind==='berry'?52:64;
+    const base=n.kind==='tree'?108:n.kind==='sheep'?46:n.kind==='berry'?52:64;
     const frac=n.kind==='tree'?(.55+.45*clamp(n.amt/160,0,1)):1;
     const w=base*z*frac*(n.kind==='tree'?(.9+hv*.25):1);
     ctx.save();
@@ -1162,7 +1162,7 @@ function drawUnit(u){
     :moving?(Math.floor(u.anim*1.6)%2?'walk1':'walk2'):'idle';
   const uspr=UNIT_SPRITES[u.type+'_'+frame]||UNIT_SPRITES[u.type+'_idle'];
   if(uspr){
-    const h=(d.cls==='cavalry'?92:d.cls==='siege'?96:d.cls==='hero'?70:64)*z;
+    const h=(d.cls==='cavalry'?86:d.cls==='siege'?92:d.cls==='hero'?64:58)*z;
     ctx.save();
     if(u.face<0){ctx.translate(sx,0);ctx.scale(-1,1);ctx.translate(-sx,0)}
     ctx.drawImage(uspr,sx-h/2,sy-h*.94,h,h);

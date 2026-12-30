@@ -1134,7 +1134,10 @@ function drawBuilding(b,vis){
   }
   if(G.selected.has(b.id)){
     ctx.strokeStyle='#ffd97a';ctx.lineWidth=2;
-    ctx.beginPath();ctx.ellipse(sx,sy,(b.w+b.h)*13*z,(b.w+b.h)*6.5*z,0,0,7);ctx.stroke();
+    ctx.beginPath();
+    [[b.x,b.y],[b.x+b.w,b.y],[b.x+b.w,b.y+b.h],[b.x,b.y+b.h]].forEach(([fx,fy],i)=>{
+      const[px,py]=worldToScreen(fx,fy);i?ctx.lineTo(px,py):ctx.moveTo(px,py)});
+    ctx.closePath();ctx.stroke();
   }
   if(b.hp<b.maxHp||b.built<1){
     const w=44*z,x=sx-w/2,y=sy-(b.type==='tower'?66:56)*z;
@@ -1615,8 +1618,9 @@ function hitTest(wx,wy){
   for(const u of G.units){
     if(u.dead)continue;
     if(u.side==='enemy'&&!tileVisible(u.x,u.y))continue;
-    const d=Math.hypot(u.x-wx,u.y-wy);
-    if(d<.75&&d<bd){bd=d;best=u}
+    const d=Math.min(Math.hypot(u.x-wx,u.y-wy),
+      Math.hypot(u.x-.38-wx,u.y-.38-wy)); /* tělo spritu je nad nohama */
+    if(d<1.0&&d<bd){bd=d;best=u}
   }
   if(best)return best;
   for(const b of G.buildings){

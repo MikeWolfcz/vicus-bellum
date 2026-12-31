@@ -1,50 +1,63 @@
-# Vicus Bellum — realistická izometrie
+# Vicus Bellum – předrenderovaná izometrie
 
-## Směr
-Detailní historická izometrie inspirovaná klasickými RTS s předrenderovanou
-grafikou. Vlastní římské a barbarské objekty, žádné převzaté herní sprity.
-Přírodní zemitá paleta, čitelné červené a modré znaky frakcí, měkké stíny,
-střídmá patina a objem. Zachovat Canvas 2D, půdorysy, kotvy, osm směrů
-a dostupnost hry na mobilu.
+## Architektura
 
-## První vizuální sada
-- Společný materiálový a světelný základ pro procedurální Blender modely.
-- Římská radnice, domy a kasárna: členité konstrukce, tašková střecha,
-  kamenné sokly, čitelné dveře/okna, realistické sloupy a povrchy.
-- Legionář a vesničan: přirozenější proporce, tvarované končetiny, oděv,
-  zbroj, oválná tvář, detailnější výzbroj; zachované stávající pózy.
-- Dub a další vegetace v pilotní sadě, jelen/ovce s přirozenějšími tvary.
-- Terén: organická textura a zemitější odstíny; změna je čistě vizuální.
+Hra používá Canvas 2D s pevnou projekcí 2∶1, kamerou s posunem a zoomem,
+řazením podle hloubky a vodorovným zrcadlením tří směrů. Modely vznikají
+procedurálně v Blenderu. Three.js ani další závislost za běhu nejsou potřeba.
+Přínos prostorového rendereru by bylo vhodné měřit až při požadavku na volnou
+kameru nebo dynamické prostorové světlo. Playwright je vývojová závislost.
 
-První sada slouží k posouzení kvality před překreslením všech typů.
-Zbytek katalogu přegenerovat konzistentně až po schválení vizuálu.
+## Obsah
 
-## Ověření
-Prohlédnout render izolovaných objektů i skutečné hry, zkontrolovat alfa
-kanál, okraje obrázků, půdorysy a kotvy, spustit stávající testy i Chromium
-na PC a mobilu. Změny izolovat v samostatné větvi.
+Proti pilotu a2cc844 se změnilo 88 PNG. Zůstávají všechny původní cesty,
+rozměry, kotvy a půdorysy. Katalog má 15 budov, 12 položek přírody a 71
+pruhů jednotek. Statické obrázky jsou čtvercové, směrový pruh obsahuje
+pět čtverců v pořadí jih, jihovýchod, východ, severovýchod, sever.
 
-## Pilotní sada (stav)
-V této větvi jsou přepracovány tři budovy (radnice, dům, kasárna),
-kompletní původní sady póz legionáře a vesničana, jeleni a ovce (včetně
-stávajících póz), dub a podzimní dub. Vykreslování terénu má cache
-textur: trávu, zem a zimní povrch; řeka a brody mají upravenou paletu.
-Ostatní modely zůstávají záměrně v původní podobě do schválení směru.
+- Borovice má větvené výhony, keře lístky a shluky bobulí. Žíly zlata
+  sledují lomové plochy. Kanec má modelované plece, štětiny, kly a běhy.
+- Jezdci obou frakcí mají rozdílné koně, výstroj a štíty. V klusu se střídají
+  diagonální páry nohou. Pěchota drží výzbroj podle jejího typu. Balista
+  při výstřelu mění polohu ramen a tětivy, beranidlo vysunuje kládu.
+- U dvanácti budov přibyly podle typu došky, obilí, členění zdiva, trámy,
+  sudy, vývěsky, terče, kola či prapory. Propojené hradby a otevírání bran
+  hra stále kreslí procedurálně, aby navazovaly na sousedy.
+- Materiály, obloha, AgX a směrové světlo se sdílejí přes realistic_art.py.
+  Jehličí a slámu spojuje generátor do společných sítí. Hra opakovaně
+  používá stejnou sadu obrázků pro všechny jednotky daného typu.
+- Plátno terénu platí do změny kamery, velikosti okna, mapy, zimního
+  povrchu či viditelnosti. Vlnky, pohyb, značky a stíny zůstávají živé.
+  Prolínání břehů a cest respektuje viditelnost. Krok využívá mezilehlou
+  klidovou pózu a práce vesničana střídá nápřah a záběr.
+  Délky útoků, pravidla pohybu, populace a těžby zůstaly beze změny.
 
-Výstupní PNG jsou vlastní předrenderované Blender modely. Kontrola
-alfa masky potvrzuje, že všech 19 změněných souborů má neprázdný obsah
-a žádný snímek není oříznut na okraji. Půdorysy a kotvy budov zůstaly
-shodné. Jelen má větší snímek v herním vykreslení kvůli bezpečnějšímu
-výřezu kamery; poměr velikosti modelu vůči mapě je zachován.
+## Reprodukce
 
-### Přegenerování
+Blender 4.3.2, Cycles CPU, Pillow v Pythonu Blenderu. Denoising je vypnutý.
+Pro zachování původní projekce použije generátor uložený manifest budov.
+Příkazy spouštějte z kořene projektu. Dočasné PNG během renderu necommitujte.
 
 ```bash
-blender -b --python tools/blender_buildings.py -- --only=tc,house,barracks --samples=48 --threads=4
-blender -b --python tools/blender_sprites.py -- --only=tree_oak,tree_autumn,legionary,villager,deer_idle,deer_graze --samples=40 --threads=4 --colors=0
-blender -b --python tools/blender_sprites.py -- --only=sheep_idle,sheep_graze,sheep_walk --samples=32 --threads=4 --colors=0
+blender -b --python-exit-code 1 --python tools/blender_sprites.py -- --only=tree_pine,berries,stone,gold,boar --samples=40 --threads=7 --colors=0
+blender -b --python-exit-code 1 --python tools/blender_sprites.py -- --only=units --samples=36 --threads=7 --colors=0
+blender -b --python-exit-code 1 --python tools/blender_buildings.py -- --only=storehouse,farm,range,stable,workshop,temple,tower,wall,gate,chiefHall,tent,barbTower --samples=48 --threads=7
+python3 tools/check_art.py
+node test.js
+npm run test:browser
+VB_ART=1 npm run test:browser
 ```
 
-`--colors=0` zachová plnobarevný RGBA pruh místo omezení na 96 barev.
-Materiály a osvětlení jsou společné v `tools/realistic_art.py`.
-Denoising je vypnutý kvůli kompatibilitě CPU sestavení Blenderu.
+Hodnota colors=0 zachová plnobarevné RGBA. Kontrola přes Pillow ověřuje
+manifest, počty, velikosti, neprázdnou alfu a minimálně dva průhledné pixely
+na každé straně všech 406 snímků. Volitelné scénáře VB_ART ukládají do
+test-results také most, tábor, přehled osmi směrů a boj. CHROMIUM_PATH
+může ukazovat na vlastní Chromium, standardně se používá Playwright.
+
+## Další práce
+
+Pro plynulejší pohyb by prospěly samostatné mezifáze chůze a klusu a cyklus
+pro jelena a kance. Dnes mají poslední dvě zvířata při pohybu pouze lehký
+zdvih. Zrcadlení obrací také osvětlení a ruku se štítem. Před případným
+rozšířením na osm unikátních pohledů změřit náklady stahování a dekódování
+na telefonu. Větší bitvy potřebují další kontrolu překryvů ukazatelů zdraví.

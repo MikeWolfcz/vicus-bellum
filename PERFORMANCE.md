@@ -52,3 +52,35 @@ node tools/benchmark.cjs
 # Srovnání s uloženou předchozí verzí, pokud je dostupná:
 node tools/benchmark.cjs /cesta/ke/staremu/index.html
 ```
+
+## Realistická grafika – ověření proti pilotu a2cc844
+
+Cloudový Linux, Node 24.24.0, headless Chromium 158.0.8127.0. Test načte
+index.html přes HTTP, spustí hru skutečným kliknutím nebo dotykem a nastaví
+kontrolovaný boj. Do hry vstupuje 100 legionářů a lučištníků dohromady
+(100/100 bodů) a 20 nepřátel. V obou pohledech se jednotky pohybují proti
+sobě a bojují. Na konci měření zbývalo 115 živých jednotek. Kamera je pevná.
+
+Po 20 zahřívacích snímcích měříme 120 intervalů requestAnimationFrame
+za běhu simulace a vykreslování. Tabulka uvádí tři opakování, medián
+jejich frekvencí a medián 95. percentilů délky intervalu.
+
+| Pohled | FPS po bězích | Medián FPS | p95 intervalu |
+|---|---|---:|---:|
+| Desktop 1366 × 768 | 56,7 / 56,7 / 54,5 | 56,7 | 33,3 ms |
+| Pixel 7 na výšku, emulace | 57,6 / 55,8 / 57,6 | 57,6 | 16,8 ms |
+
+Nejde o měření fyzického displeje ani mobilního čipu. Rozptyl ukazuje
+občasné vynechání snímku. Dlouhé partie, rychlé posouvání kamery a slabší
+telefony vyžadují samostatné měření. Po změně pohledu či mlhy se přepočítá
+podklad, jinak hra používá jednu uloženou vrstvu o rozměrech canvasu.
+Objem souborů assets vzrostl přibližně z 3,36 na 12,17 MB kvůli plnobarevným
+renderům. Vyplatí se porovnat bezztrátové komprese a dobu prvního načtení.
+
+Samostatný běh node tools/benchmark.cjs ve stejném prostředí měřil pouze
+simulaci bez nepřátel. Pro 100 legionářů byl p95 kroku 1,144 ms v klidu
+a 1,450 ms při pohybu. Hromadné zadání 100 cest trvalo 154,53 ms.
+Tato jednorázová prodleva se do výsledku FPS po zahřátí nezapočítává.
+
+Reprodukce používá VB_ART=1 npm run test:browser. Při externím prohlížeči
+nastavte navíc CHROMIUM_PATH na cestu k jeho spustitelnému souboru.

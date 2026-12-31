@@ -39,7 +39,7 @@ before(async () => {
     server.listen(0, '127.0.0.1', resolve);
   });
   baseURL = 'http://127.0.0.1:' + server.address().port;
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH });
 });
 
 after(async () => {
@@ -178,3 +178,86 @@ test('Mobil na šířku: startovací tlačítko je dosažitelné a hra se vykres
     assert.equal(await page.locator('#minimap').isVisible(), true);
   });
 });
+
+// Optional visual review and live game frame cadence, independent of CI timing.
+if (process.env.VB_ART) {
+  test('Grafika obou frakcí, most a směry jednotek', async () => {
+    await withPage('camp',{viewport:{width:1366,height:768}},async page=>{
+      await start(page);
+      await page.waitForFunction(()=>document.getElementById('toast').style.opacity==='0'&&getComputedStyle(document.getElementById('toast')).opacity==='0');
+      await page.evaluate(()=>{
+        G.paused = true;
+        G.visible.fill(1);
+        G.explored.fill(1);
+        centerOn(25.5,26.5);
+        G.cam.zoom = 1.65;
+        draw();
+      });
+      await page.screenshot({path:path.join(results,'bridge.png')});
+      const gallery=await page.evaluate(()=>{
+        // Capture the same production draw code, including the three mirrored columns.
+        ctx.fillStyle='#41492e';ctx.fillRect(0,0,W,H);
+        const names=['cavalry_walk1','barbCavalry_attack','archer_attack','chief_idle','ram_attack','ballista_idle'];
+        for(const [row,key] of names.entries()){
+          for(let dir=0;dir<8;dir++){
+            const size=row===2||row===3?134:143;
+            const x=88+dir*170,y=108+row*126;
+            groundShadow(x+4,y,35,12);
+            drawSpriteDir(UNIT_SPRITES[key],{dir},x,y,size,row<2?.746:row<4?.794:.701);
+          }
+        }
+        return canvas.toDataURL().split(',')[1];
+      });
+      await fs.writeFile(path.join(results,'directions.png'),Buffer.from(gallery,'base64'));
+      await page.evaluate(()=>{
+        const oldTime=G.t;
+        G.t=185;
+        draw();
+        if(!TERRAIN_DETAIL_CACHE.has('winter:0'))throw Error('Chybí zimní terén');
+        G.t=oldTime;
+        centerOn(42,10);
+        G.cam.zoom = 1;
+        draw();
+      });
+    });
+  });
+  for (const [label,options] of [['desktop',{viewport:{width:1366,height:768}}],['pixel',devices['Pixel 7']]]) {
+    test('Živá hra při 100 bodech populace – '+label,async()=>{
+      await withPage('battle-'+label,options,async page=>{
+        await start(page,label==='pixel');
+        const counts = await page.evaluate(()=>{
+          G.paused=true;
+          for (const u of G.units) G.byIdMap.delete(u.id);
+          G.units=[];
+          G.autoGather=false;
+          for(let i=0;i<13;i++) addBuilding('house','player',2+3*(i%7),46+3*Math.floor(i/7),true);
+          const starts=[];
+          for (let y=30;y<=40;y++) for (let x=10;x<25;x++) {
+            if (!pointBlocked(x+.5,y+.5,'player',.44)) starts.push([x+.5,y+.5]);
+          }
+          if (starts.length<120) throw Error('Nedostatek volných polí');
+          for (let i=0;i<120;i++) {
+            const type = i<100 ? (i%3===0?'archer':'legionary') : (i%2?'gaul':'axeman');
+            const unit = addUnit(type,i<100?'player':'enemy',...starts[i]);
+            orderMove(unit,...starts[119-i],true);
+          }
+          centerOn(17,35);
+          updateFog();
+          G.paused=false;
+          return [popUsed(),popCap(),G.units.length];
+        });
+        assert.deepEqual(counts,[100,100,120]);
+        const metrics=await page.evaluate(async()=>{
+          const times=[];
+          for (let i=0;i<141;i++) {
+            const now=await new Promise(requestAnimationFrame);
+            if(i>=20) times.push(now);
+          }
+          const intervals=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>a-b);
+          return {fps:120000/(times[120]-times[0]),p95:intervals[113],alive:G.units.length};
+        });
+        console.log(label,metrics);
+      });
+    });
+  }
+}

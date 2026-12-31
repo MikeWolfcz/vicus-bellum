@@ -32,6 +32,8 @@ za přízeň Říma (získáváš ji bojem a stavěním) si vyžádáš posily n
 ## Ovládání
 
 - **Mobil:** klepni na jednotku/budovu, pak klepni na cíl (těžba, pohyb, útok).
+  Klepnutím na vhodný vlastní cíl zadáš také stavbu, opravu, práci na poli
+  nebo léčení; opakovaným klepnutím na již obsluhovaný cíl ho vybereš.
   Tažením posouváš mapu, dvěma prsty zoomuješ.
 - **Počítač:** levé tlačítko výběr a rámeček, pravé tlačítko rozkaz,
   kolečko zoom, šipky posun mapy.

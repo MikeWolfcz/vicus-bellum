@@ -325,14 +325,15 @@ function nearBridge(x,y){
   }
   return false;
 }
-function nudgeToLand(x,y){
+function nudgeToLand(x,y,allowCrossings=false){
   x=clamp(x,1,MAP-2);y=clamp(y,1,MAP-2);
-  if(terrainAt(x,y)===0)return[x,y];
+  const passable=t=>t===0||(allowCrossings&&(t===2||t===3));
+  if(passable(terrainAt(x,y)))return[x,y];
   for(let r=1;r<8;r++){
     for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
       if(Math.abs(dx)!==r&&Math.abs(dy)!==r)continue;
       const nx=clamp(Math.floor(x)+dx,1,MAP-2),ny=clamp(Math.floor(y)+dy,1,MAP-2);
-      if(G.terrain[ny*MAP+nx]===0)return[nx+.5,ny+.5];
+      if(passable(G.terrain[ny*MAP+nx]))return[nx+.5,ny+.5];
     }
   }
   return[x,y];
@@ -398,7 +399,7 @@ function addUnit(type,side,x,y){
 function addBuilding(type,side,x,y,built){
   const d=BUILDINGS[type];
   const hpMul=side==='player'&&G.techs.masonry?1.4:1;
-  const b={id:nextId++,kind:'building',type,side,x,y,w:d.w,h:d.h,hp:built?d.hp*hpMul:d.hp*.15,
+  const b={id:nextId++,kind:'building',type,side,x,y,w:d.w,h:d.h,hp:d.hp*hpMul*(built?1:.15),
     maxHp:d.hp*hpMul,built:built?1:0,queue:[],cool:0,rally:null,dead:false,ageUp:0};
   G.buildings.push(b);G.byIdMap.set(b.id,b);return b;
 }
@@ -646,8 +647,14 @@ function moveTo(u,x,y,adjacentOrBuilding,allowWalls,opts){
 }
 
 /* ---------- rozkazy ---------- */
+function farmTaken(farm,worker){
+  // Farma zůstává rezervovaná i během cesty do skladu a zpět.
+  return G.units.some(o=>o.id!==worker.id&&!o.dead&&o.side===worker.side&&
+    o.buildId===farm.id&&(o.order==='farm'||o.order==='return'));
+}
 function orderMove(u,x,y,attackMove){
   if(!Number.isFinite(x)||!Number.isFinite(y))return;
+  if(u.side==='player')u.guard=null;
   x=clamp(x,.6,MAP-.6);y=clamp(y,.6,MAP-.6);
   if(!attackMove&&UNITS[u.type].cls==='worker'){
     const node=G.nodes.filter(n=>n.amt>0&&Math.hypot(n.x-x,n.y-y)<2.1)
@@ -655,7 +662,7 @@ function orderMove(u,x,y,attackMove){
     if(node){orderGather(u,node);return}
     const farm=G.buildings.find(b=>b.type==='farm'&&b.side===u.side&&!b.dead&&b.built>=1&&
       Math.hypot(b.x+b.w/2-x,b.y+b.h/2-y)<2.4);
-    if(farm&&!G.units.some(o=>o.id!==u.id&&!o.dead&&o.order==='farm'&&o.buildId===farm.id)){
+    if(farm&&!farmTaken(farm,u)){
       orderFarm(u,farm);return;
     }
   }
@@ -668,6 +675,7 @@ function orderMove(u,x,y,attackMove){
   }
 }
 function orderAttack(u,target){
+  if(u.side==='player')u.guard=null;
   u.order='attack';u.target=target.id;u.combatTarget=target.id;u.nodeId=null;u.buildId=null;
   u.attackMove=null;u.moveDest=null;u.path=null;u.repathT=0;u.stuckT=0;u.stuckCount=0;u.settleT=0;u.breaching=false;
 }
@@ -699,19 +707,19 @@ function commandSelected(x,y,hit){
     if(hit&&hit.side==='enemy'&&(hit.kind==='unit'||hit.kind==='building')&&!isHealer){
       orderAttack(u,hit);markerColor='#ff6b5a';
     }else if(isHealer&&hit&&hit.kind==='unit'&&hit.side==='player'&&hit.id!==u.id&&hit.hp<hit.maxHp){
-      u.order='heal';u.target=hit.id;u.path=null;u.attackMove=null;markerColor='#7ed321';
+      u.guard=null;u.order='heal';u.target=hit.id;u.path=null;u.attackMove=null;markerColor='#7ed321';
     }else if(isNode(hit)&&isWorker){
       orderGather(u,hit);markerColor='#9ae6b4';
     }else if(hit&&hit.kind==='building'&&hit.side==='player'&&hit.built<1&&isWorker){
       orderBuild(u,hit);markerColor='#ffd97a';
     }else if(hit&&hit.kind==='building'&&hit.type==='farm'&&hit.side==='player'&&hit.built>=1&&isWorker){
-      const taken=G.units.some(o=>o.id!==u.id&&!o.dead&&o.order==='farm'&&o.buildId===hit.id);
-      if(taken){const[lx,ly]=nudgeToLand(clamp(x+ox,1,MAP-1),clamp(y+oy,1,MAP-1));orderMove(u,lx,ly,false)}
+      const taken=farmTaken(hit,u);
+      if(taken){const[lx,ly]=nudgeToLand(clamp(x+ox,1,MAP-1),clamp(y+oy,1,MAP-1),true);orderMove(u,lx,ly,false)}
       else{orderFarm(u,hit);markerColor='#9ae6b4'}
     }else if(hit&&hit.kind==='building'&&hit.side==='player'&&hit.built>=1&&hit.hp<hit.maxHp&&isWorker){
       orderRepair(u,hit);markerColor='#ffd97a';
     }else{
-      const[lx,ly]=nudgeToLand(clamp(x+ox,1,MAP-1),clamp(y+oy,1,MAP-1));
+      const[lx,ly]=nudgeToLand(clamp(x+ox,1,MAP-1),clamp(y+oy,1,MAP-1),true);
       orderMove(u,lx,ly,!isWorker&&!isHealer);
     }
   });
@@ -1130,7 +1138,7 @@ function autoGather(u){
   for(const res of ranked){
     if(res==='food'){
       const farm=G.buildings.find(b=>b.type==='farm'&&b.side==='player'&&!b.dead&&b.built>=1&&
-        !G.units.some(o=>o.id!==u.id&&!o.dead&&o.order==='farm'&&o.buildId===b.id));
+        !farmTaken(b,u));
       if(farm){orderFarm(u,farm);return true}
     }
     const node=G.nodes.filter(n=>NODE_RES[n.kind]===res&&n.amt>0)
@@ -1255,7 +1263,7 @@ function unitStep(u,dt){
     const b=byId(u.buildId);
     if(!b||b.dead){u.order='idle';u.buildId=null;return}
     if(b.built>=1){
-      if(b.type==='farm'&&!G.units.some(o=>o.id!==u.id&&!o.dead&&o.order==='farm'&&o.buildId===b.id))
+      if(b.type==='farm'&&!farmTaken(b,u))
         orderFarm(u,b);
       else{u.order='idle';u.buildId=null}
       return;
@@ -1267,7 +1275,7 @@ function unitStep(u,dt){
     if(b.built>=1){
       if(Object.values(BUILDINGS[b.type].cost||{}).reduce((a,v)=>a+v,0)>=80)gainXp(6);
       toast(BUILDINGS[b.type].icon+' '+BUILDINGS[b.type].name+' hotovo.');
-      if(b.type==='farm'&&!G.units.some(o=>o.id!==u.id&&!o.dead&&o.order==='farm'&&o.buildId===b.id))
+      if(b.type==='farm'&&!farmTaken(b,u))
         orderFarm(u,b);
       else{u.order='idle';u.buildId=null}
       refreshPanel();
@@ -3187,7 +3195,9 @@ function refreshPanel(force){
   const building=sel.find(e=>e.kind==='building'&&e.side==='player'&&e.built>=1);
   const sig=JSON.stringify([
     G.age,G.paused,G.speed,G.autoGather,G.placing,shipmentReady(),G.shipments,
-    idle.length>0?1:0,
+    idle.length,
+    // Cena může ležet uvnitř desetibodového intervalu (např. 25 zlata).
+    [...Object.values(UNITS),...Object.values(BUILDINGS),...Object.values(TECHS),...AGES].map(d=>canAfford(d.cost)),
     Math.floor(G.res.food/10),Math.floor(G.res.wood/10),Math.floor(G.res.stone/10),Math.floor(G.res.gold/10),
     popUsed(),popCap(),
     sel.length,worker?1:0,
@@ -3382,7 +3392,12 @@ function hitTest(wx,wy){
     }
     const eb=pickBuildingAt(wx,wy,'enemy');
     if(eb)return eb;
-    for(const n of G.nodes){
+    // Suroviny mají přednost jen při příkazu vesničanovi. Jinak mohou
+    // zakrýt spojence (např. zraněného vojáka při příkazu augurovi).
+    const hasWorker=[...G.selected].some(id=>{
+      const u=byId(id);return u&&u.kind==='unit'&&u.side==='player'&&!u.dead&&UNITS[u.type].cls==='worker';
+    });
+    if(hasWorker)for(const n of G.nodes){
       if(n.amt>0&&(Math.hypot(n.x-wx,n.y-wy)<1.2||Math.hypot(n.x-wx,n.y-.9-wy)<1.1)&&tileExplored(n.x,n.y))return n;
     }
   }
@@ -3403,6 +3418,22 @@ function hitTest(wx,wy){
     if(n.amt>0&&(Math.hypot(n.x-wx,n.y-wy)<1.1||Math.hypot(n.x-wx,n.y-.9-wy)<1)&&tileExplored(n.x,n.y))return n;
   }
   return null;
+}
+// Na dotykové obrazovce nemáme pravé tlačítko. Nabídni kontextový
+// rozkaz při klepnutí na vlastního spojence/budovu; opakovaný dotyk vybírá cíl.
+function touchTaskTarget(hit){
+  if(!hit||hit.side!=='player'||hit.dead)return false;
+  return [...G.selected].map(byId).some(u=>{
+    if(!u||u.dead||u.side!=='player'||u.kind!=='unit'||u.id===hit.id)return false;
+    const def=UNITS[u.type];
+    if(def.heal&&hit.kind==='unit'&&hit.hp<hit.maxHp)
+      return u.order!=='heal'||u.target!==hit.id;
+    if(def.cls!=='worker'||hit.kind!=='building')return false;
+    if(hit.built<1)return u.order!=='build'||u.buildId!==hit.id;
+    if(hit.type==='farm')return !farmTaken(hit,u)&&
+      !((u.order==='farm'||u.order==='return')&&u.buildId===hit.id);
+    return hit.hp<hit.maxHp&&(u.order!=='repair'||u.buildId!==hit.id);
+  });
 }
 function initUI(){
   canvas=$('game');ctx=canvas.getContext('2d');
@@ -3515,7 +3546,7 @@ function initUI(){
       toast('🚩 Shromaždiště nastaveno — nové jednotky půjdou sem.');
       sfx('order');downPos=null;return;
     }
-    if(isCommand){
+    if(isCommand||(e.pointerType!=='mouse'&&touchTaskTarget(hit))){
       commandSelected(w.x,w.y,hit);
     }else if(hit&&hit.side==='player'){
       const now=performance.now();
@@ -3580,7 +3611,7 @@ function initUI(){
     else if(k==='h'){const tc=G.buildings.find(b=>b.type==='tc'&&!b.dead);if(tc){centerOn(tc.x+1.5,tc.y+1.5);G.selected=new Set([tc.id]);refreshPanel(true)}}
     else if(k==='v'||k==='.')cycleIdleVillager();
     else if(k==='s'){
-      for(const id of G.selected){const u=byId(id);if(u&&u.kind==='unit'&&u.side==='player'){u.order='idle';u.path=null;u.target=null;u.attackMove=null}}
+      for(const id of G.selected){const u=byId(id);if(u&&u.kind==='unit'&&u.side==='player'){u.order='idle';u.path=null;u.target=null;u.attackMove=null;u.moveDest=null;u.guard=null;u.breaching=false;u.combatTarget=null}}
       toast('✋ Jednotky zastaveny.');refreshPanel(true);
     }
     else if(k==='m'){G.muted=!G.muted;updateHud();toast(G.muted?'🔇 Zvuk vypnut.':'🔊 Zvuk zapnut.')}

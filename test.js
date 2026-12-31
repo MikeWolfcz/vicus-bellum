@@ -490,6 +490,55 @@ const badStrips=dirFiles.filter(f=>{
 ok('všech '+dirFiles.length+' směrových PNG má formát 5:1 pruhu',badStrips.length===0);
 
 
+/* Regrese: příkazy, zdivo a obsazená pole */
+{
+  G=VB.newGame();G.autoGather=false;
+  const soldier=G.units.find(u=>u.type==='legionary');
+  G.selected=new Set([soldier.id]);
+  VB.commandSelected(25.5,25.5,null);
+  ok('příkaz na most zachová přesný průchozí cíl',soldier.moveDest.x===25.5&&soldier.moveDest.y===25.5);
+  const fordIndex=G.terrain.findIndex(t=>t===2);
+  const fx=fordIndex%52+.5,fy=Math.floor(fordIndex/52)+.5;
+  VB.commandSelected(fx,fy,null);
+  ok('příkaz na brod zachová průchozí cíl',soldier.moveDest.x===fx&&soldier.moveDest.y===fy);
+  VB.armyDefend();
+  ok('obrana přiřadí vojákovi stanoviště',!!soldier.guard);
+  VB.orderMove(soldier,16,34,false);
+  ok('nový rozkaz ruší dřívější obranné stanoviště',soldier.guard===null);
+  VB.armyDefend();
+  const foe=G.units.find(u=>u.side==='enemy');
+  VB.orderAttack(soldier,foe);
+  ok('přímý útok ruší dřívější obranné stanoviště',soldier.guard===null);
+}
+{
+  G=VB.newGame();G.autoGather=false;G.age=2;G.res.stone=500;G.res.gold=300;
+  VB.researchTech('masonry');
+  const wall=VB.placeBuilding('stoneWall',14,38);
+  const builder=G.units.find(u=>u.buildId===wall.id);
+  builder.x=wall.x-.8;builder.y=wall.y+.5;
+  sim(15);
+  ok('nová hradba po výzkumu zdiva má po dokončení plné HP',wall.built===1&&Math.abs(wall.hp-1540)<.01);
+}
+{
+  G=VB.newGame();G.autoGather=false;G.res.wood=500;
+  const field=VB.placeBuilding('farm',13,38);field.built=1;field.hp=field.maxHp;
+  const farmer=G.units.find(u=>u.buildId===field.id);
+  farmer.order='return';farmer.carry='food';farmer.carryAmt=10;
+  const second=G.units.find(u=>u.type==='villager'&&u!==farmer);
+  G.selected=new Set([second.id]);
+  VB.commandSelected(field.x+1,field.y+1,field);
+  ok('pole zůstává obsazené i při odevzdávání obilí',second.buildId!==field.id);
+  // Automatická těžba nesmí přidělit stejné pole dalšímu vesničanovi.
+  second.order='idle';second.buildId=null;
+  G.res={food:0,wood:1000,stone:1000,gold:1000};
+  VB.autoGather(second);
+  ok('auto těžba respektuje vracejícího se farmáře',second.buildId!==field.id);
+  farmer.order='idle';farmer.buildId=null;
+  G.selected=new Set([second.id]);
+  VB.commandSelected(field.x+1,field.y+1,field);
+  ok('po opuštění pole jej lze přidělit dalšímu vesničanovi',second.order==='farm'&&second.buildId===field.id);
+}
+
 /* DOM smoke test: initUI + klik na Do boje (chytá chyby jen v prohlížeči) */
 {
   const vm=require('vm');
@@ -498,9 +547,10 @@ ok('všech '+dirFiles.length+' směrových PNG má formát 5:1 pruhu',badStrips.
     if(p==='measureText')return()=>({width:10});
     if(p==='createLinearGradient'||p==='createRadialGradient')return()=>({addColorStop(){}});
     return ()=>{};},set(t,p,v){t[p]=v;return true}});
-  const mkEl=id=>({id,children:[],style:{},dataset:{},textContent:'',innerHTML:'',
+  const mkEl=id=>({id,children:[],style:{},dataset:{},textContent:'',handlers:{},
+    get innerHTML(){return this._html||''},set innerHTML(value){this._html=value;this.children=[]},
     classList:{add(){},remove(){},toggle(){},contains:()=>false},
-    addEventListener(){},setPointerCapture(){},appendChild(c){return c},
+    addEventListener(type,fn){this.handlers[type]=fn},setPointerCapture(){},appendChild(c){this.children.push(c);return c},
     querySelector:()=>mkEl('q'),querySelectorAll:()=>[],
     getBoundingClientRect:()=>({left:0,top:0,width:800,height:600}),
     getContext:()=>ctxP,scrollTop:0,scrollHeight:100});
@@ -508,7 +558,7 @@ ok('všech '+dirFiles.length+' směrových PNG má formát 5:1 pruhu',badStrips.
   const sandbox={console,setTimeout,clearTimeout,
     document:{getElementById:id=>els[id]||(els[id]=mkEl(id)),createElement:mkEl,
       querySelector:()=>mkEl('q'),querySelectorAll:()=>[],addEventListener(){},body:mkEl('body')},
-    window:{innerWidth:1280,innerHeight:800,devicePixelRatio:1,addEventListener(){},
+    window:{innerWidth:1280,innerHeight:800,devicePixelRatio:1,handlers:{},addEventListener(type,fn){this.handlers[type]=fn},
       matchMedia:()=>({matches:false,addEventListener(){}})},
     navigator:{userAgent:'node',maxTouchPoints:0},
     Image:class{set src(v){}},requestAnimationFrame:()=>{},
@@ -524,6 +574,64 @@ ok('všech '+dirFiles.length+' směrových PNG má formát 5:1 pruhu',badStrips.
     if(!els['rFood'].textContent||els['rFood'].textContent==='0')throw new Error('HUD nenaplněný');
   }catch(e){domOk=false;domErr=e.message}
   ok('DOM smoke: initUI, HUD a tlačítko Do boje'+(domErr?' ('+domErr+')':''),domOk);
+  if(domOk){
+    const game=sandbox.VB.G;
+    game.autoGather=false;
+    game.res.wood=500;
+    const barr=sandbox.VB.placeBuilding('barracks',13,36);barr.built=1;
+    game.selected=new Set([barr.id]);
+    game.res.food=200;game.res.gold=24;
+    vm.runInContext('refreshPanel(true)',sandbox);
+    const legionButton=()=>els.actions.children.find(b=>b.innerHTML.includes('Legionář'));
+    const before=legionButton()?.disabled===true;
+    game.res.gold=25;
+    vm.runInContext('refreshPanel()',sandbox);
+    ok('výroba se zpřístupní přesně při dosažení ceny 25 zlata',before&&legionButton()?.disabled===false);
+    game.selected.clear();
+    vm.runInContext('refreshPanel(true)',sandbox);
+    const idleButton=()=>els.actions.children.find(b=>b.innerHTML.includes('Volní:'));
+    const idle=game.units.filter(u=>u.type==='villager'&&u.order==='idle');
+    const beforeCount=idle.length;
+    const initial=idleButton()?.innerHTML.includes('Volní: '+beforeCount);
+    idle[0].order='move';
+    vm.runInContext('refreshPanel()',sandbox);
+    ok('počet volných vesničanů v tlačítku klesne i nad nulou',initial&&idleButton()?.innerHTML.includes('Volní: '+(beforeCount-1)));
+    // Události prstu procházejí stejným handlerem jako v prohlížeči.
+    const tap=(x,y,pointerType='touch')=>{
+      const [clientX,clientY]=vm.runInContext('worldToScreen('+x+','+y+')',sandbox);
+      const event={pointerId:1,pointerType,button:0,clientX,clientY};
+      els.game.handlers.pointerdown(event);
+      els.game.handlers.pointerup(event);
+    };
+    const worker=game.units.find(u=>u.type==='villager');
+    const tc=game.buildings.find(b=>b.type==='tc');
+    tc.hp-=300;
+    game.selected=new Set([worker.id]);
+    tap(tc.x+1.5,tc.y+1.5);
+    ok('mobil: klepnutí vesničanem na poškozenou radnici zadá opravu',worker.order==='repair'&&worker.buildId===tc.id);
+    tap(tc.x+1.5,tc.y+1.5);
+    ok('mobil: opakované klepnutí na opravovanou budovu umožní její výběr',game.selected.has(tc.id));
+    game.selected=new Set([worker.id]);worker.order='idle';worker.buildId=null;
+    tap(tc.x+1.5,tc.y+1.5,'mouse');
+    ok('PC: levé kliknutí na poškozenou radnici pouze vybírá budovu',game.selected.has(tc.id)&&worker.order==='idle');
+    barr.built=.5;
+    game.selected=new Set([worker.id]);
+    tap(barr.x+1,barr.y+1.5);
+    ok('mobil: klepnutí na rozestavěnou budovu přiřadí stavitele',worker.order==='build'&&worker.buildId===barr.id);
+    const augur=vm.runInContext("addUnit('augur','player',17.5,36.5)",sandbox);
+    const wounded=game.units.find(u=>u.type==='legionary');
+    wounded.x=19.5;wounded.y=36.5;wounded.hp=50;
+    game.selected=new Set([augur.id]);
+    tap(wounded.x,wounded.y);
+    ok('mobil: klepnutí augurem na zraněného spojence zadá léčení',augur.order==='heal'&&augur.target===wounded.id);
+    sandbox.VB.armyDefend();
+    const soldier=game.units.find(u=>u.type==='legionary');
+    game.selected=new Set([soldier.id]);
+    sandbox.window.handlers.keydown({key:'s',preventDefault(){}});
+    ok('Stop zruší i obranné stanoviště, nejen trasu',soldier.guard===null&&soldier.path===null&&soldier.order==='idle');
+
+  }
+
 }
 
 console.log(fails?('RESULT: '+fails+' FAILURES'):'RESULT: ALL PASS');

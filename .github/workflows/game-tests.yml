@@ -1,0 +1,44 @@
+name: Vicus Bellum tests
+on:
+  push:
+    branches:
+      - main
+      - 'sroubek/**'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Herní logika (Node.js)
+        run: npm test
+      - name: Instalace Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Skutečný prohlížeč (PC a mobil)
+        run: npm run test:browser
+      - name: Diagnostické snímky
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: vicus-browser-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

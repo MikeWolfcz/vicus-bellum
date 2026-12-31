@@ -1,0 +1,12 @@
+{
+  "name": "vicus-bellum",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node test.js",
+    "test:browser": "node --test e2e/browser-smoke.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

@@ -63,3 +63,20 @@ node test.js
 
 Prototyp na ověření hratelnosti. Známá omezení: jedna mapa, nepřítel bez vlastní
 ekonomiky (tábor + vlny), žádný multiplayer ani ukládání rozehrané bitvy.
+
+## Automatické testy
+
+Herní logiku lze stále spustit přímo: `node test.js`.
+Prohlížečové testy používají Chromium a Playwright; není nutné měnit
+herní engine ani přidávat produkční závislosti:
+
+```bash
+npm ci
+npx playwright install --with-deps chromium
+npm run test:browser
+```
+
+GitHub Actions spouští obě sady na větvích `main` a `sroubek/**`
+a při pull requestu do `main`. Snímek každého browser testu je artefakt
+běhu (7 dní). Mobilní test používá emulaci dotyku a velikosti telefonu,
+nikoli fyzické zařízení ani Safari.

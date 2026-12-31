@@ -261,3 +261,71 @@ if (process.env.VB_ART) {
     });
   }
 }
+
+test('Stromy a suroviny drží kotvu při změně měřítka i těžbě', async () => {
+  await withPage('pine',{viewport:{width:1366,height:768},deviceScaleFactor:2},async page=>{
+    await start(page);
+    await page.keyboard.press('Space');
+    const samples=await page.evaluate(()=>{
+      const pine=G.nodes.find(n=>n.kind==='tree'&&n.tx===5&&n.ty===35);
+      const nodes=[pine,...G.nodes.filter(n=>n!==pine&&['tree','berry','stone','gold'].includes(n.kind))];
+      const seen=new Set(),result=[];
+      const original=ctx.drawImage;
+      let sprite;
+      ctx.drawImage=function(image,x,y,w,h){
+        if(image instanceof HTMLImageElement)sprite={name:image.src.split('/').pop(),y,h};
+        original.apply(this,arguments);
+      };
+      for(const node of nodes){
+        if(seen.size===6)break;
+        centerOn(node.x,node.y);
+        drawNode(node);
+        if(seen.has(sprite.name))continue;
+        seen.add(sprite.name);
+        for(const zoom of [.72,1,1.9])for(const amt of node.kind==='tree'?[160,20]:[160]){
+          G.cam.zoom=zoom;
+          ctx.clearRect(0,0,W,H);
+          drawNode({...node,amt});
+          const [x,y]=worldToScreen(node.x,node.y);
+          // Počátek modelu je na 79,44 % výšky. U smrku musí zem zakrýt kmen, ne jen stín.
+          const dy=sprite.y+.7944*sprite.h-y;
+          const alpha=ctx.getImageData(Math.floor(x*2),Math.floor(y*2),1,1).data[3];
+          result.push({name:sprite.name,zoom,amt,dy,alpha});
+        }
+      }
+      ctx.drawImage=original;
+      centerOn(pine.x-.75,pine.y-.75);
+      draw();
+      return result;
+    });
+    assert.deepEqual([...new Set(samples.map(s=>s.name))].sort(),
+      ['berries.png','gold.png','stone.png','tree_autumn.png','tree_oak.png','tree_pine.png']);
+    for(const s of samples){
+      assert.ok(Math.abs(s.dy)<.05,JSON.stringify(s));
+      if(s.name==='tree_pine.png')assert.ok(s.alpha>=245,JSON.stringify(s));
+    }
+    await page.screenshot({path:path.join(results,'pine-detail.png'),clip:{x:548,y:211,width:488,height:284}});
+  });
+});
+
+test('Výběrový rámeček na mostě odpovídá poloze nohou na vozovce', async () => {
+  await withPage('bridge-selection',{viewport:{width:1366,height:768}},async page=>{
+    await start(page);
+    await page.keyboard.press('Space');
+    const {x,y,id}=await page.evaluate(()=>{
+      const u=G.units.find(u=>u.type==='legionary'&&u.side==='player');
+      u.x=26;u.y=25.5;
+      G.selected.clear();
+      G.cam.zoom=1.5;
+      centerOn(u.x,u.y);
+      draw();
+      const [x,y]=worldToScreen(u.x,u.y);
+      return {x,y:y-bridgeDeckUp(u.y)*G.cam.zoom,id:u.id};
+    });
+    await page.mouse.move(x-10,y-9);
+    await page.mouse.down();
+    await page.mouse.move(x+10,y+9,{steps:4});
+    await page.mouse.up();
+    assert.ok(await page.evaluate(id=>G.selected.has(id),id));
+  });
+});

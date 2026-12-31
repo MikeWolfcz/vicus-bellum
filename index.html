@@ -1692,6 +1692,12 @@ function worldToScreen(x,y){
   const[px,py]=iso(x,y);
   return[W/2+(px-G.cam.x)*G.cam.zoom,H/2+(py-G.cam.y)*G.cam.zoom];
 }
+// Jednotky a značky na mostě sdílejí stejný povrch. Terén zůstává v rovině mapy.
+function groundToScreen(x,y){
+  const pt=worldToScreen(x,y);
+  pt[1]-=bridgeLift(x,y)*G.cam.zoom;
+  return pt;
+}
 function screenToWorld(sx,sy){
   const px=(sx-W/2)/G.cam.zoom+G.cam.x,py=(sy-H/2)/G.cam.zoom+G.cam.y;
   return{x:(px/(TW/2)+py/(TH/2))/2,y:(py/(TH/2)-px/(TW/2))/2};
@@ -2230,8 +2236,7 @@ function draw(){
   }
   /* značky rozkazů a kruhy dopadu */
   for(const m of G.orderMarkers){
-    const[sx,sy0]=worldToScreen(m.x,m.y);
-    const sy=sy0-bridgeLift(m.x,m.y)*z;
+    const[sx,sy]=groundToScreen(m.x,m.y);
     const frac=clamp(m.t/(m.ring?.45:.75),0,1);
     ctx.globalAlpha=frac*.85;ctx.strokeStyle=m.color;ctx.lineWidth=2;
     const rr=(m.ring?m.ring*24*(1.2-frac*.2):(1-frac)*18+6)*z;
@@ -2282,7 +2287,12 @@ function draw(){
     const[sx,sy]=worldToScreen(p.x,p.y);
     const[px,py]=worldToScreen(p.px!==undefined?p.px:p.x,p.py!==undefined?p.py:p.y);
     const lift=Math.sin((p.arc||0)*Math.PI)*(p.kind==='bolt'?26:p.kind==='stone'?20:16)*z;
-    const y0=py-14*z-lift,y1=sy-14*z-lift;
+    // Výška dráhy vychází z obou konců, aby střela neposkočila nad okrajem mostu.
+    const fromLift=bridgeLift(p.sx??p.x,p.sy??p.y);
+    const target=byId(p.target);
+    const toLift=target?.kind==='unit'?bridgeLift(target.x,target.y):0;
+    const height=(14+fromLift+(toLift-fromLift)*(p.arc||0))*z+lift;
+    const y0=py-height,y1=sy-height;
     if(p.kind==='stone'){
       ctx.fillStyle='#cfcac0';ctx.beginPath();ctx.arc(sx,y1,2.6*z,0,7);ctx.fill();
     }else if(p.kind==='bolt'){
@@ -2296,7 +2306,7 @@ function draw(){
     }
   }
   for(const p of G.particles){
-    const[sx,sy]=worldToScreen(p.x,p.y);
+    const[sx,sy]=groundToScreen(p.x,p.y);
     if(p.smoke){
       ctx.globalAlpha=clamp(p.t/2.6,0,1)*.45;ctx.fillStyle=p.color;
       ctx.beginPath();ctx.arc(sx,sy-74*z,(10-p.t*1.8)*z,0,7);ctx.fill();
@@ -2378,8 +2388,7 @@ function drawSpriteDir(spr,e,sx,sy,size,anchorF){
   ctx.restore();
 }
 function drawAnimal(a){
-  const[sx,sy0]=worldToScreen(a.x,a.y),z=G.cam.zoom;
-  const sy=sy0-bridgeLift(a.x,a.y)*z;
+  const[sx,sy]=groundToScreen(a.x,a.y),z=G.cam.zoom;
   const name=a.kind==='deer'?(a.graze?'deer_graze':'deer_idle'):'boar';
   const spr=NATURE_SPRITES[name];
   groundShadow(sx+2*z,sy+z,21*z,8*z);
@@ -2388,29 +2397,36 @@ function drawAnimal(a){
   const stride=a.moving?Math.abs(Math.sin(G.t*6+a.homeX))*1.25*z:0;
   drawSpriteDir(spr,a,sx,sy-stride,w,a.kind==='deer'?.765:.700);
 }
+// Kamera statické přírody v blender_sprites.py míří do výšky 0,34 rozpětí.
+// V projekci 2:1 odpovídá počátku na zemi 0,5 + 0,34 × cos(30°).
+const NATURE_GROUND_Y=.5+.34*Math.cos(Math.PI/6);
 function drawNode(n){
-  const[sx,sy0]=worldToScreen(n.x,n.y),z=G.cam.zoom;
-  const sy=n.kind==='sheep'?sy0-bridgeLift(n.x,n.y)*z:sy0;
-  const dim=tileVisible(n.x,n.y)?1:.55;
+  const[sx,sy]=n.kind==='sheep'?groundToScreen(n.x,n.y):worldToScreen(n.x,n.y);
+  const z=G.cam.zoom,tree=n.kind==='tree';
   const hv=((n.tx*37+n.ty*91)%100)/100;
-  ctx.globalAlpha=dim;
-  /* stín */
-  const tree=n.kind==='tree';
-  groundShadow(sx+(tree?9:3)*z,sy+(n.kind==='berry'?-3:2)*z,(tree?36:25)*z,(tree?15:10)*z);
-  const sprName=n.kind==='tree'?(hv>.82?'tree_autumn':hv>.55?'tree_pine':'tree_oak')
+  ctx.globalAlpha=tileVisible(n.x,n.y)?1:.55;
+  const sprName=tree?(hv>.82?'tree_autumn':hv>.55?'tree_pine':'tree_oak')
     :n.kind==='berry'?'berries':n.kind==='sheep'
       ?(n.moving?(Math.sin(G.t*9)>0?'sheep_walk':'sheep_idle'):n.graze?'sheep_graze':'sheep_idle'):n.kind;
   const spr=NATURE_SPRITES[sprName];
-  if(spr){
-    const base=n.kind==='tree'?108:n.kind==='sheep'?56:n.kind==='berry'?52:64;
-    const frac=n.kind==='tree'?(.55+.45*clamp(n.amt/160,0,1)):1;
-    const w=base*z*frac*(n.kind==='tree'?(.9+hv*.25):1);
-    if(n.kind==='sheep'){
-      drawSpriteDir(spr,n,sx,sy,w,.743);
+  if(spr&&n.kind!=='sheep'){
+    const w=tree?108*z*(.55+.45*clamp(n.amt/160,0,1))*(.9+hv*.25)
+      :(n.kind==='berry'?52:64)*z;
+    if(tree){
+      // Oba stíny se zmenšují spolu se stromem. Kořeny dubů jsou širší.
+      const root=(sprName==='tree_pine'?.078:.145)*w;
+      groundShadow(sx+.055*w,sy+.015*w,.28*w,.12*w);
+      groundShadow(sx,sy+.009*w,root,root*.5);
     }else{
-      const anchorF=n.kind==='tree'?.83:n.kind==='stone'?.96:n.kind==='gold'?.94:.925;
-      ctx.drawImage(spr,sx-w/2,sy-w*anchorF,w,w);
+      groundShadow(sx+.025*w,sy+.018*w,.52*w,.26*w);
     }
+    ctx.drawImage(spr,sx-w/2,sy-NATURE_GROUND_Y*w,w,w);
+    ctx.globalAlpha=1;
+    return;
+  }
+  groundShadow(sx+(tree?9:3)*z,sy+2*z,(tree?36:25)*z,(tree?15:10)*z);
+  if(spr){
+    drawSpriteDir(spr,n,sx,sy,56*z,.743);
     ctx.globalAlpha=1;
     return;
   }
@@ -2903,7 +2919,7 @@ function drawBuilding(b,vis){
   }
   ctx.globalAlpha=1;
   if(G.selected.has(b.id)&&b.rally&&PRODUCERS.has(b.type)){
-    const[rx,ry]=worldToScreen(b.rally.x,b.rally.y);
+    const[rx,ry]=groundToScreen(b.rally.x,b.rally.y);
     ctx.save();ctx.strokeStyle='#ffd97a99';ctx.lineWidth=1.5;ctx.setLineDash([5,4]);
     ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(rx,ry);ctx.stroke();ctx.restore();
     ctx.strokeStyle='#ffd97a';ctx.lineWidth=2;
@@ -2934,8 +2950,7 @@ function drawBuilding(b,vis){
 const WALK_CYCLE=['walk1','idle','walk2','idle'];
 function drawUnit(u){
   const d=UNITS[u.type],z=G.cam.zoom;
-  const[sx,sy0]=worldToScreen(u.x,u.y);
-  const sy=sy0-bridgeLift(u.x,u.y)*z;
+  const[sx,sy]=groundToScreen(u.x,u.y);
   if(sx<-60*z||sx>W+60*z||sy<-80*z||sy>H+60*z)return;
   const moving=u.path&&u.path.length;
   const bob=moving?Math.abs(Math.sin(u.anim))*2.5*z:0;
@@ -2945,7 +2960,9 @@ function drawUnit(u){
   const isFront=dir===0;
   const fSide=(dir===0||dir===4)?0:(dir>=1&&dir<=3?1:-1);
   /* stín, týmový kruh, aura hrdiny a výběr */
-  groundShadow(sx+2*z,sy+z,(d.cls==='cavalry'?23:16)*z*big,7*z*big);
+  // Kola a kopyta mají v šikmých pohledech větší půdorys než pěchota.
+  const wideShadow=d.cls==='cavalry'?24:d.cls==='siege'?22:0;
+  groundShadow(sx+2*z,sy+z,(wideShadow||16)*z*big,(wideShadow/2||7)*z*big);
   ctx.strokeStyle=u.side==='player'?'#ffd97a44':'#ff6b5a55';ctx.lineWidth=1.2;
   ctx.beginPath();ctx.ellipse(sx,sy,10*z*big,4.5*z*big,0,0,7);ctx.stroke();
   if(d.aura){
@@ -2970,8 +2987,8 @@ function drawUnit(u){
   if(uspr){
     const h=(d.cls==='cavalry'?88:d.cls==='siege'?94:d.cls==='hero'?64:58)*z;
     const anchorF=d.cls==='cavalry'?.746:d.cls==='siege'?.701:.794;
-    const lift=moving&&d.cls!=='siege'?Math.abs(Math.sin(u.anim*.8*Math.PI))*1.45*z:0;
-    drawSpriteDir(uspr,u,sx,sy-lift,h,anchorF);
+    // Zvednutá noha je už v póze. Druhá zůstává opřená o zem.
+    drawSpriteDir(uspr,u,sx,sy,h,anchorF);
     if(u.carryAmt>0||u.order==='gather'||u.order==='farm'||u.order==='build'){
       const icon=u.order==='build'?'🔨':u.carry?RES_ICON[u.carry]:(u.order==='farm'?'🌾':'⛏️');
       ctx.font=`${13*z}px serif`;ctx.textAlign='center';
@@ -3698,7 +3715,7 @@ function initUI(){
       const x0=Math.min(wasBox.x0,wasBox.x1),x1=Math.max(wasBox.x0,wasBox.x1);
       const y0=Math.min(wasBox.y0,wasBox.y1),y1=Math.max(wasBox.y0,wasBox.y1);
       const picked=G.units.filter(u=>u.side==='player'&&!u.dead).filter(u=>{
-        const[sx,sy]=worldToScreen(u.x,u.y);return sx>=x0&&sx<=x1&&sy>=y0&&sy<=y1;
+        const[sx,sy]=groundToScreen(u.x,u.y);return sx>=x0&&sx<=x1&&sy>=y0&&sy<=y1;
       });
       const military=picked.filter(u=>UNITS[u.type].cls!=='worker');
       const finalUnits=military.length?military:picked;
@@ -3724,7 +3741,7 @@ function initUI(){
         else G.selected.add(hit.id);
       }else if(hit.kind==='unit'&&lastClickId===hit.id&&now-lastClickTime<380){
         const same=G.units.filter(u=>u.side==='player'&&!u.dead&&u.type===hit.type).filter(u=>{
-          const[sx,sy]=worldToScreen(u.x,u.y);return sx>=0&&sx<=W&&sy>=0&&sy<=H;
+          const[sx,sy]=groundToScreen(u.x,u.y);return sx>=0&&sx<=W&&sy>=0&&sy<=H;
         });
         G.selected=new Set(same.map(u=>u.id));
         lastClickId=null;

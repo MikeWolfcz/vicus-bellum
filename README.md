@@ -22,6 +22,10 @@ centurion (hrdina s aurou).
 **Galové + Germáni:** galský válečník, germánský kopiník, sekerník, prakovník,
 lučištník, jezdec, berserk, beranidlo a náčelník.
 
+Populace hráče má maximální kapacitu **100 bodů** včetně front výroby.
+Domy zvyšují dostupnou kapacitu do tohoto limitu; jízda a obléhací
+stroje spotřebují více než jeden bod. Barbaři se nepočítají.
+
 ## Budovy a systémy
 
 Radnice, dům, sklad, pole, kasárna, střelnice, stáje, dílna, chrám, věž, palisáda.

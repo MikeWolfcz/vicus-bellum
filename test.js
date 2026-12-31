@@ -211,6 +211,30 @@ VB.trainUnit(tcQ,'villager');
 ok('výroba odečte jídlo a zabere pop',G.res.food===foodQ0-50&&VB.popUsed()===popQ0+1);
 ok('cancelQueue vrátí jídlo i pop',VB.cancelQueue(tcQ)&&G.res.food===foodQ0&&VB.popUsed()===popQ0);
 
+/* Pevný limit populace hráče. */
+{
+  G=VB.newGame();
+  ok('startovní kapacita zůstává 22; nepřítel se nepočítá',VB.popCap()===22&&VB.popUsed()===10);
+  const tc=G.buildings.find(b=>b.type==='tc');
+  const house=G.buildings.find(b=>b.type==='house');
+  const worker=G.units.find(u=>u.type==='villager');
+  for(let i=0;i<20;i++)G.buildings.push({...house,id:90000+i});
+  ok('ani nadbytek postavených domů nezvýší strop přes 100',VB.popCap()===100);
+  for(let i=0;i<89;i++)G.units.push({...worker,id:91000+i});
+  // Zásilka se čtyřmi legionáři nesmí limit překročit.
+  G.xp=200;
+  ok('zásilka vojsk je zablokována při 99/100 bez ztráty přízně Říma',
+    !VB.takeShipment('legion')&&G.xp===200&&VB.popUsed()===99);
+  G.res.food=500;
+  ok('poslední volný bod lze přidělit do fronty výroby',VB.trainUnit(tc,'villager')&&VB.popUsed()===100);
+  const food=G.res.food;
+  ok('výroba nad 100 je zablokována a nebere suroviny',
+    !VB.trainUnit(tc,'villager')&&G.res.food===food&&VB.popUsed()===100);
+  ok('zásilka bez populační ceny je povolena i na stropu',VB.takeShipment('supplies')&&VB.popUsed()===100);
+  G.buildings.filter(b=>b.id>=90000).forEach(b=>b.dead=true);
+  ok('po zničení domů se kapacita vrátí na původní hodnotu',VB.popCap()===22);
+}
+
 /* 7. Kamenné hradby a brány v době MVNICIPIVM */
 G=VB.newGame();
 G.age=2;G.res.stone=500;G.res.gold=300;

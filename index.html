@@ -90,6 +90,7 @@
 'use strict';
 /* ================= VICUS BELLUM — RTS prototyp na kostře Vicus Romanus ================= */
 const MAP=52, TW=64, TH=32;
+const MAX_POPULATION=100; // tvrdý strop římské populace, včetně fronty a zásilek
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const fmt=n=>Math.floor(n).toLocaleString('cs-CZ');
@@ -406,8 +407,11 @@ function addBuilding(type,side,x,y,built){
 const byId=id=>(G&&G.byIdMap&&G.byIdMap.get(id))||null;
 const popUsed=()=>G.units.filter(u=>u.side==='player'&&!u.dead).reduce((s,u)=>s+UNITS[u.type].pop,0)
   +G.buildings.filter(b=>b.side==='player'&&!b.dead).reduce((s,b)=>s+b.queue.reduce((q,t)=>q+UNITS[t.type].pop,0),0);
-const popCap=()=>G.buildings.filter(b=>b.side==='player'&&b.built>=1&&!b.dead)
-  .reduce((s,b)=>s+(BUILDINGS[b.type].pop||0),0);
+const popCap=()=>Math.min(MAX_POPULATION,G.buildings.filter(b=>b.side==='player'&&b.built>=1&&!b.dead)
+  .reduce((s,b)=>s+(BUILDINGS[b.type].pop||0),0));
+const populationHint=()=>popCap()>=MAX_POPULATION
+  ?'Maximální populace '+MAX_POPULATION+' — uvolni místo.'
+  :'Populační strop — postav dům.';
 const canAfford=c=>Object.entries(c||{}).every(([k,v])=>G.res[k]>=v);
 const missingResStr=c=>Object.entries(c||{}).filter(([k,v])=>G.res[k]<v).map(([k,v])=>RES_ICON[k]+Math.ceil(v-G.res[k])).join(' ');
 function pay(c){for(const [k,v] of Object.entries(c||{}))G.res[k]-=v}
@@ -756,7 +760,7 @@ function trainUnit(building,type){
   const d=UNITS[type];
   if(!d||building.built<1||G.age<d.age)return false;
   if(!canAfford(d.cost)){toast('Chybí suroviny: '+missingResStr(d.cost));return false}
-  if(popUsed()+d.pop>popCap()){toast('Populační strop — postav dům.');return false}
+  if(popUsed()+d.pop>popCap()){toast(populationHint());return false}
   pay(d.cost);building.queue.push({type,t:d.train,total:d.train});sfx('click');refreshPanel();return true;
 }
 function cancelQueue(building){
@@ -810,7 +814,7 @@ function takeShipment(id){
   if(!s)return false;
   if(G.age<(s.age||0)){toast('Zásilka dostupná od doby '+AGES[s.age].name+'.');return false}
   const tc=G.buildings.find(b=>b.type==='tc'&&!b.dead);if(!tc)return false;
-  if(s.pop>0&&popUsed()+s.pop>popCap()){toast('Populační strop (potřeba +'+s.pop+') — postav dům.');return false}
+  if(s.pop>0&&popUsed()+s.pop>popCap()){toast('Potřeba +'+s.pop+' populace. '+populationHint());return false}
   G.xp-=shipmentCost();G.shipments++;
   const spawn=(type,n)=>{for(let i=0;i<n;i++){const p=findSpawnPos(tc,tc.rally);addUnit(type,'player',p.x,p.y)}};
   if(id==='legion')spawn('legionary',4);
@@ -3237,7 +3241,7 @@ function refreshPanel(force){
     for(const s of SHIPMENTS){
       const locked=G.age<(s.age||0);
       const noPop=s.pop>0&&popUsed()+s.pop>popCap();
-      const sub=locked?'od doby '+AGES[s.age].name:(noPop?'chybí populace (+'+s.pop+')':s.desc);
+      const sub=locked?'od doby '+AGES[s.age].name:(noPop?'+'+s.pop+' pop · '+populationHint():s.desc);
       act.appendChild(actionBtn(s.icon+' '+s.name,sub,()=>takeShipment(s.id),locked||noPop,!locked&&!noPop));
     }
   }
@@ -3261,7 +3265,7 @@ function refreshPanel(force){
       const afford=canAfford(d.cost);
       const noPop=popUsed()+d.pop>popCap();
       const sub=locked?'od doby '+AGES[d.age].name
-        :noPop?'populační strop (postav dům)'
+        :noPop?populationHint()
         :!afford?'chybí: '+missingResStr(d.cost)
         :costStr(d.cost)+' · pop '+d.pop;
       act.appendChild(actionBtn(d.icon+' '+d.name,sub,()=>trainUnit(building,type),locked||!afford||noPop));

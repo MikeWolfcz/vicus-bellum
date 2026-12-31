@@ -539,6 +539,23 @@ ok('všech '+dirFiles.length+' směrových PNG má formát 5:1 pruhu',badStrips.
   ok('po opuštění pole jej lze přidělit dalšímu vesničanovi',second.order==='farm'&&second.buildId===field.id);
 }
 
+/* Mlha: nezávislý referenční výpočet včetně překryvu a krajů mapy. */
+{
+  G=VB.newGame();G.autoGather=false;G.visible.fill(0);G.explored.fill(0);
+  const own=G.units.filter(u=>u.side==='player');
+  own[0].x=.6;own[0].y=.6;own[1].x=.7;own[1].y=1.5;
+  own[2].x=50.9;own[2].y=50.9;
+  G.fogTimer=0;VB.step(.01);
+  const sources=[
+    ...G.units.filter(u=>u.side==='player'&&!u.dead).map(u=>[u.x,u.y,VB.UNITS[u.type].cls==='cavalry'?8:6.5]),
+    ...G.buildings.filter(b=>b.side==='player'&&!b.dead).map(b=>[b.x+b.w/2,b.y+b.h/2,b.type==='tower'?9:7])
+  ];
+  const expected=Array.from({length:52*52},(_,i)=>sources.some(([x,y,r])=>
+    Math.hypot(i%52+.5-x,Math.floor(i/52)+.5-y)<=r)?1:0);
+  ok('viditelnost v překryvu kruhů a na hranách mapy odpovídá referenci',
+    expected.every((v,i)=>G.visible[i]===v&&G.explored[i]===v));
+}
+
 /* DOM smoke test: initUI + klik na Do boje (chytá chyby jen v prohlížeči) */
 {
   const vm=require('vm');

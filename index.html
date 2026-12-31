@@ -1560,15 +1560,19 @@ function followPath(u,tx,ty,dt,adjacentOrBuilding){
   if(dest&&(u.order==='move'||u.order==='attackMove')){
     const dd=Math.hypot(dest.x-u.x,dest.y-u.y);
     if(dd<0.45){u.path=null;u.settleT=0;return}
-    let crowded=0;
-    for(const o of G.units){
-      if(o.dead||o.id===u.id||o.side!==u.side)continue;
-      if(Math.hypot(o.x-dest.x,o.y-dest.y)<1.4)crowded++;
-    }
-    const arriveR=0.45+Math.min(2.4,Math.sqrt(crowded)*0.58);
-    if(dd<=arriveR&&(!u.path||u.path.length<=1||dd<0.55)){
-      u.settleT=(u.settleT||0)+dt;
-      if(u.settleT>0.45){u.path=null;u.settleT=0;return}
+    // Maximální poloměr usazení je 0,45 + 2,4. Mimo něj ani
+    // během delší zbývající trasy nemůže kontrola obsazenosti uspět.
+    if(dd<=0.45+2.4&&(!u.path||u.path.length<=1||dd<0.55)){
+      let crowded=0;
+      for(const o of G.units){
+        if(o.dead||o.id===u.id||o.side!==u.side)continue;
+        if(Math.hypot(o.x-dest.x,o.y-dest.y)<1.4)crowded++;
+      }
+      const arriveR=0.45+Math.min(2.4,Math.sqrt(crowded)*0.58);
+      if(dd<=arriveR){
+        u.settleT=(u.settleT||0)+dt;
+        if(u.settleT>0.45){u.path=null;u.settleT=0;return}
+      }else u.settleT=0;
     }else u.settleT=0;
   }
   if(!u.path||!u.path.length){
@@ -1662,9 +1666,13 @@ function spawnWave(){
 function updateFog(){
   G.visible.fill(0);
   const reveal=(x,y,r)=>{
-    for(let j=Math.floor(y-r);j<=y+r;j++)for(let i=Math.floor(x-r);i<=x+r;i++){
-      if(i<0||j<0||i>=MAP||j>=MAP)continue;
-      if(Math.hypot(i+.5-x,j+.5-y)<=r){G.visible[j*MAP+i]=1;G.explored[j*MAP+i]=1}
+    const x0=Math.max(0,Math.floor(x-r)),x1=Math.min(MAP-1,Math.floor(x+r));
+    const y0=Math.max(0,Math.floor(y-r)),y1=Math.min(MAP-1,Math.floor(y+r));
+    for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
+      const idx=j*MAP+i;
+      // Již odkrytá dlaždice je v tomto průchodu zároveň prozkoumaná.
+      if(G.visible[idx])continue;
+      if(Math.hypot(i+.5-x,j+.5-y)<=r){G.visible[idx]=1;G.explored[idx]=1}
     }
   };
   for(const u of G.units)if(u.side==='player'&&!u.dead)reveal(u.x,u.y,UNITS[u.type].cls==='cavalry'?8:6.5);

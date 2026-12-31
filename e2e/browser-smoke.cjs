@@ -107,6 +107,10 @@ async function start(page, touch = false) {
 test('PC: načtení spritů, start, klávesnice, pauza a pravý klik na most', async () => {
   await withPage('desktop', {viewport:{width:1366,height:768}}, async page => {
     await start(page);
+    // The textured terrain has actually been rendered; it is cached by kind/variant.
+    assert.ok(await page.evaluate(() => TERRAIN_DETAIL_CACHE.size > 0 &&
+      [...TERRAIN_DETAIL_CACHE.values()].every(c=>c.width===128&&c.height===64)));
+    await page.screenshot({path:path.join(results,'desktop-start.png')});
     await page.keyboard.press('h');
     assert.match(await page.locator('#selInfo').textContent(), /Radnice/);
     await page.keyboard.press('Space');

@@ -1,7 +1,9 @@
 # Vicus Bellum — Blender modely budov renderované jako izometrické sprity.
 # Spuštění: blender -b --python tools/blender_buildings.py
 # Výstup: assets/buildings/<typ>.png + assets/buildings/manifest.json
-import bpy, math, os, json
+import bpy, math, os, json, sys, random
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from realistic_art import surface, lighting
 from mathutils import Vector, Matrix
 from bpy_extras.object_utils import world_to_camera_view
 
@@ -17,8 +19,7 @@ def mat(name, rgb, rough=0.85):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     bsdf = m.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = (*rgb, 1)
-    bsdf.inputs["Roughness"].default_value = rough
+    surface(m, rgb, rough)
     MATS[name] = m
     return m
 
@@ -81,6 +82,44 @@ def mesh_obj(verts, faces, material):
     me.materials.append(material)
     return o
 
+def terracotta_tiles(cx, cy, w, d, z, height, ridge_along_x, material):
+    # Rows of imbrices: half-round ribs over the flat tegula roof. Combined mesh.
+    ridge, run = (w, d/2) if ridge_along_x else (d, w/2)
+    cols=max(5,round(ridge/.15)); rows=max(3,round(run/.23))
+    verts=[]; faces=[]; mids=[]
+    shades=[material,mat("tile_dark",(.34,.105,.052),.82),
+            mat("tile_mid",(.44,.15,.07),.80),mat("tile_light",(.52,.20,.10),.80)]
+    rng=random.Random(23)
+    def world(u,v,h):
+        return (cx+u,cy+v,h) if ridge_along_x else (cx+v,cy+u,h)
+    for sign in (-1,1):
+        for i in range(cols+1):
+            u=-ridge/2+i*ridge/cols
+            for j in range(rows):
+                v0=sign*(j*run/rows);v1=sign*((j+1)*run/rows+.025)
+                base=len(verts)
+                for v in (v0,v1):
+                    zz=z+height*(1-abs(v)/run)+.018
+                    for k in range(5):
+                        a=math.pi*k/4
+                        verts.append(world(u+math.cos(a)*.045,v,zz+math.sin(a)*.052))
+                for k in range(4):
+                    faces.append((base+k,base+k+1,base+k+6,base+k+5))
+                    mids.append(rng.choices(range(4),weights=(6,1,3,2))[0])
+    # Ridge tiles shield the seam between both sloping rows.
+    for i in range(cols):
+        u0=-ridge/2+i*ridge/cols;u1=-ridge/2+(i+1)*ridge/cols+.02
+        base=len(verts)
+        for u in (u0,u1):
+            for k in range(7):
+                ang=math.pi*k/6
+                verts.append(world(u,math.cos(ang)*.075,z+height+.05+math.sin(ang)*.06))
+        for k in range(6):
+            faces.append((base+k,base+k+1,base+k+8,base+k+7));mids.append(2)
+    ob=mesh_obj(verts,faces,material)
+    for m in shades[1:]:ob.data.materials.append(m)
+    for poly,mi in zip(ob.data.polygons,mids):poly.material_index=mi;poly.use_smooth=True
+
 def gable_roof(cx, cy, w, d, z, height, material, ridge_along_x=True, overhang=0.14):
     """Sedlová střecha; hřeben podél X (nebo Y)."""
     w2, d2 = w / 2 + overhang, d / 2 + overhang
@@ -92,7 +131,10 @@ def gable_roof(cx, cy, w, d, z, height, material, ridge_along_x=True, overhang=0
         v = [(cx-w2, cy-d2, z), (cx+w2, cy-d2, z), (cx+w2, cy+d2, z), (cx-w2, cy+d2, z),
              (cx, cy-d2, z+height), (cx, cy+d2, z+height)]
         f = [(0, 1, 4), (3, 2, 5), (1, 2, 5, 4), (0, 4, 5, 3)]
-    return mesh_obj(v, f, material)
+    roof=mesh_obj(v, f, material)
+    if material is ROOF_RED:
+        terracotta_tiles(cx,cy,w+2*overhang,d+2*overhang,z,height,ridge_along_x,material)
+    return roof
 
 def hip_roof(cx, cy, w, d, z, height, material, overhang=0.14):
     w2, d2 = w / 2 + overhang, d / 2 + overhang
@@ -106,12 +148,24 @@ def door_windows(w, d, wall_h, door=True):
     if door:
         box((0, d/2 + 0.015, 0.42), (0.42, 0.05, 0.84), DARK)
         box((0, d/2 + 0.03, 0.88), (0.54, 0.06, 0.09), WOOD)
+        for i in range(4):
+            box((-.15+i*.10,d/2+.035,.41),(.088,.045,.78),WOOD_L if i%2 else WOOD,bevel=.008)
+        for k in (.24,.62):
+            box((0,d/2+.067,k),(.43,.025,.048),IRON)
+        cyl((.13,d/2+.085,.43),.025,.035,IRON,10).rotation_euler[0]=math.pi/2
+        box((0,d/2+.14,.045),(.66,.27,.09),STONE,bevel=.015)
     for x in (-w/4, w/4):
         if abs(x) > 0.35:
             box((x, d/2 + 0.015, wall_h * 0.62), (0.30, 0.05, 0.38), DARK)
+            box((x,d/2+.045,wall_h*.62-.205),(.39,.12,.065),STONE,bevel=.008)
+            for dx in (-.14,.14):
+                box((x+dx,d/2+.045,wall_h*.62),(.055,.055,.42),WOOD)
     for y in (-d/4, d/4):
         if abs(y) > 0.35:
             box((w/2 + 0.015, y, wall_h * 0.62), (0.05, 0.30, 0.38), DARK)
+            box((w/2+.045,y,wall_h*.62-.205),(.12,.39,.065),STONE,bevel=.008)
+            for dy in (-.14,.14):
+                box((w/2+.045,y+dy,wall_h*.62),(.055,.055,.42),WOOD)
 
 def banner(x, y, z, material, h=0.85):
     cyl((x, y, z + h/2), 0.025, h, WOOD, 8)
@@ -124,6 +178,13 @@ def chimney(x, y, z):
 def house(w, d, wall_h, wall, roof, roof_h=0.75, ridge_x=True, hip=False, door=True):
     box((0, 0, 0.09), (w + 0.12, d + 0.12, 0.18), STONE)          # sokl
     box((0, 0, wall_h/2 + 0.12), (w, d, wall_h), wall, bevel=0.02)
+    # Sokl z nepravidelně členěných kvádrů, viditelné fasády.
+    for j in range(max(3,round(w/.28))):
+        x=-w/2+(j+.5)*w/max(3,round(w/.28))
+        box((x,d/2+.065,.10),(w/max(3,round(w/.28))-.018,.07,.155),STONE if j%3 else STONE_D,bevel=.012)
+    for j in range(max(3,round(d/.28))):
+        y=-d/2+(j+.5)*d/max(3,round(d/.28))
+        box((w/2+.065,y,.10),(.07,d/max(3,round(d/.28))-.018,.155),STONE if j%3 else STONE_D,bevel=.012)
     # rohové trámy
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -139,7 +200,9 @@ def house(w, d, wall_h, wall, roof, roof_h=0.75, ridge_x=True, hip=False, door=T
 def columns_row(y, xs, z0, h, r=0.09, material=None):
     material = material or MARBLE
     for x in xs:
-        cyl((x, y, z0 + h/2), r, h, material, 12)
+        cone((x,y,z0+h/2),r*1.04,r*.88,h,material,24)
+        for dz,rr in ((.035,r*1.24),(.09,r*1.15),(h-.07,r*1.14),(h-.025,r*1.28)):
+            cyl((x,y,z0+dz),rr,.045,material,20)
         box((x, y, z0 + h + 0.04), (r*2.6, r*2.6, 0.09), material)
         box((x, y, z0 + 0.04), (r*2.6, r*2.6, 0.09), material)
 
@@ -148,8 +211,13 @@ def build_tc():
     house(2.7, 2.4, 1.25, PLASTER, ROOF_RED, roof_h=0.95, ridge_x=True, door=False)
     # portikus na +Y
     box((0, 1.42, 0.10), (2.5, 0.62, 0.20), STONE)
+    for i in range(3):
+        box((0,1.58+i*.10,.075-i*.018),(1.15+i*.11,.28,.10-i*.025),STONE,bevel=.01)
     columns_row(1.62, [-1.05, -0.53, 0, 0.53, 1.05], 0.20, 1.15)
     box((0, 1.42, 1.44), (2.6, 0.72, 0.14), MARBLE)
+    box((0,1.78,1.45),(2.62,.055,.12),RED)
+    for x in (-1.10,-.73,-.36,0,.36,.73,1.10):
+        box((x,1.815,1.45),(.16,.035,.075),GOLD,bevel=.004)
     gable_roof(0, 1.42, 2.6, 0.72, 1.51, 0.42, ROOF_RED, ridge_along_x=True, overhang=0.06)
     box((0, 1.21, 0.55), (0.55, 0.06, 1.1), DARK)
     banner(0, 0, 2.45, RED, 0.9)
@@ -351,7 +419,9 @@ def setup_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 64
+    scene.cycles.samples = int(next((a.split("=",1)[1] for a in sys.argv if a.startswith("--samples=")), "48"))
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = int(next((a.split("=",1)[1] for a in sys.argv if a.startswith("--threads=")), "4"))
     scene.cycles.use_denoising = False
     scene.cycles.device = "CPU"
     scene.render.resolution_x = RES
@@ -374,6 +444,7 @@ def setup_scene():
     sun = bpy.data.objects.new("Sun", sun_data)
     scene.collection.objects.link(sun)
     sun.rotation_euler = (math.radians(52), math.radians(18), math.radians(135))
+    lighting(scene, sun, bg)
     # kamera: 2:1 izometrie jako ve hře (sklon dlaždice 32x16)
     cam_data = bpy.data.cameras.new("Cam")
     cam_data.type = "ORTHO"

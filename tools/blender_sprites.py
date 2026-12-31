@@ -5,6 +5,8 @@ import bpy, math, os, sys, random
 from mathutils import Vector
 from bpy_extras.object_utils import world_to_camera_view
 from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from realistic_art import surface, lighting
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 random.seed(7)
@@ -16,16 +18,14 @@ def mat(name, rgb, rough=0.85, metal=0.0):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
-    b.inputs["Base Color"].default_value = (*rgb, 1)
-    b.inputs["Roughness"].default_value = rough
-    b.inputs["Metallic"].default_value = metal
+    surface(m, rgb, rough, metal)
     MATS[name] = m
     return m
 
 def palette():
     g = globals()
-    g["SKIN"] = mat("skin", (0.85, 0.62, 0.45), 0.7)
-    g["SKIN_D"] = mat("skin_d", (0.72, 0.50, 0.36), 0.7)
+    g["SKIN"] = mat("skin", (0.65, 0.40, 0.25), 0.78)
+    g["SKIN_D"] = mat("skin_d", (0.51, 0.29, 0.16), 0.78)
     g["IRON"] = mat("iron", (0.55, 0.57, 0.60), 0.4, 0.75)
     g["BRONZE"] = mat("bronze", (0.62, 0.42, 0.20), 0.4, 0.7)
     g["GOLD"] = mat("gold", (0.85, 0.62, 0.18), 0.35, 0.7)
@@ -34,14 +34,15 @@ def palette():
     g["DARK"] = mat("dark", (0.12, 0.09, 0.07))
     g["RED"] = mat("red", (0.58, 0.13, 0.09), 0.8)
     g["RED_D"] = mat("red_d", (0.42, 0.10, 0.08), 0.8)
-    g["CREAM"] = mat("cream", (0.85, 0.76, 0.60), 0.9)
+    g["CREAM"] = mat("cream", (0.72, 0.63, 0.48), 0.9)
+    g["LINEN"] = mat("linen", (.40,.32,.20),.97)
     g["BLUE"] = mat("blue", (0.15, 0.27, 0.45), 0.85)
     g["GREEN_C"] = mat("green_c", (0.25, 0.38, 0.22), 0.85)
     g["BROWN_C"] = mat("brown_c", (0.45, 0.32, 0.20), 0.9)
     g["WHITE"] = mat("white", (0.92, 0.90, 0.85), 0.85)
-    g["LEAF"] = mat("leaf", (0.13, 0.32, 0.12), 0.95)
-    g["LEAF_L"] = mat("leaf_l", (0.20, 0.42, 0.17), 0.95)
-    g["LEAF_D"] = mat("leaf_d", (0.11, 0.28, 0.11), 0.95)
+    g["LEAF"] = mat("leaf", (0.075, 0.19, 0.055), 0.95)
+    g["LEAF_L"] = mat("leaf_l", (0.14, 0.30, 0.075), 0.95)
+    g["LEAF_D"] = mat("leaf_d", (0.035, 0.12, 0.035), 0.95)
     g["PINE"] = mat("pine", (0.13, 0.32, 0.20), 0.95)
     g["AUTUMN"] = mat("autumn", (0.68, 0.38, 0.12), 0.95)
     g["AUTUMN_L"] = mat("autumn_l", (0.80, 0.50, 0.16), 0.95)
@@ -102,27 +103,81 @@ def ico(loc, scale, material, subdiv=1, flat=True):
             p.use_smooth = True
     return o
 
+def tapered(start, end, r_start, r_end, material, vertices=12, ellipse=1.0):
+    a,b=Vector(start),Vector(end)
+    d=b-a
+    if d.length<.0001:return
+    bpy.ops.mesh.primitive_cone_add(vertices=vertices,radius1=r_start,radius2=r_end,
+                                  depth=d.length,location=(a+b)/2)
+    o=bpy.context.object
+    o.rotation_euler=d.to_track_quat("Z","Y").to_euler()
+    o.scale.x=ellipse
+    o.data.materials.append(material)
+    for poly in o.data.polygons:
+        if len(poly.vertices)==4:poly.use_smooth=True
+    return o
+
 def limb(pivot, length, thick, material, angle_deg, side=0.0, width=None):
-    """Končetina od pivotu dolů, úhel od svislice směrem +X (ve stupních)."""
-    a = math.radians(angle_deg)
-    cx = pivot[0] + math.sin(a) * length / 2
-    cz = pivot[2] - math.cos(a) * length / 2
-    return box((cx, pivot[1] + side, cz), (thick, width or thick, length),
-               material, rot=(0, a, 0))
+    a=math.radians(angle_deg)
+    start=(pivot[0],pivot[1]+side,pivot[2])
+    end=(start[0]+math.sin(a)*length,start[1],start[2]-math.cos(a)*length)
+    return tapered(start,end,thick*.57,thick*.39,material,12,(width or thick)/thick)
+
+def mesh_surface(verts, faces, material):
+    me=bpy.data.meshes.new("detail");me.from_pydata(verts,[],faces);me.update()
+    ob=bpy.data.objects.new("detail",me);bpy.context.collection.objects.link(ob)
+    me.materials.append(material)
+    for face in me.polygons:face.use_smooth=True
+    return ob
+
+def ellipse_band(loc,rx,ry,height,material,lean=0):
+    ob=cyl(loc,1,height,material,28,rot=(0,math.radians(lean),0))
+    ob.scale.x=rx;ob.scale.y=ry
+    for face in ob.data.polygons:
+        if len(face.vertices)==4:face.use_smooth=True
+    return ob
 
 # ---------------- příroda ----------------
 def tree_oak(leaf, leaf_l, leaf_d):
-    cyl((0, 0, 0.55), 0.13, 1.1, BARK, 9)
-    cone((0, 0, 0.18), 0.24, 0.13, 0.36, BARK, 9)
-    for ang, tilt in ((0.4, 0.7), (2.4, 0.8), (4.2, 0.65)):
-        bx, by = math.cos(ang) * 0.34, math.sin(ang) * 0.34
-        cyl((bx / 2, by / 2, 1.25), 0.06, 0.85, BARK, 7,
-            rot=(math.sin(ang) * tilt, -math.cos(ang) * tilt, 0))
-    blobs = [(0, 0, 2.05, 0.78), (-0.5, 0.18, 1.72, 0.55), (0.52, -0.1, 1.78, 0.58),
-             (-0.28, -0.4, 1.9, 0.52), (0.3, 0.42, 1.95, 0.5), (0.05, -0.05, 2.45, 0.55)]
-    mats = [leaf, leaf_l, leaf_d]
-    for i, (x, y, z, r) in enumerate(blobs):
-        ico((x, y, z), (r, r, r * 0.88), mats[i % 3], subdiv=2, flat=False)
+    rr=random.Random(222)
+    tapered((0,0,0),(.04,-.03,1.58),.19,.075,BARK,13)
+    for i in range(5):
+        a=i*math.tau/5
+        end=(math.cos(a)*.40,math.sin(a)*.40,.035)
+        tapered((0,0,.24),end,.12,.028,BARK,8)
+    clusters=[]
+    for i in range(8):
+        a=i*math.tau/8+rr.uniform(-.25,.25)
+        rad=rr.uniform(.44,.77)
+        center=(math.cos(a)*rad,math.sin(a)*rad,rr.uniform(1.47,1.94))
+        tapered((.02,0,1.0+rr.uniform(0,.35)),center,.08,.037,BARK,9)
+        clusters.append(center)
+    clusters.extend([(-.32,.03,2.1),(.26,-.12,2.18),(.05,.20,2.22)])
+    mats=[leaf,leaf_l,leaf_d]
+    verts=[];faces=[];indices=[]
+    for i,(x,y,z) in enumerate(clusters):
+        r=rr.uniform(.30,.39)
+        # Smaller shadow core hidden behind individual leaf clusters.
+        ico((x,y,z),(r*.65,r*.67,r*.6),leaf_d,subdiv=2,flat=False)
+        for k in range(120):
+            az=rr.uniform(0,math.tau);cos_el=rr.uniform(-1,1)
+            sin_el=math.sqrt(1-cos_el*cos_el);d=r*rr.uniform(.65,1.10)
+            center=Vector((x+d*math.cos(az)*sin_el,y+d*math.sin(az)*sin_el,z+d*cos_el*.75))
+            # Leaf cards of varied orientation, pointed tips and crease.
+            az2=rr.uniform(0,math.tau);tilt=rr.uniform(-.7,.7)
+            f=Vector((math.cos(az2),math.sin(az2),tilt)).normalized()
+            side=f.cross(Vector((0,0,1))).normalized()
+            normal=side.cross(f).normalized()
+            length=rr.uniform(.09,.17);width=length*rr.uniform(.36,.58)
+            j=len(verts)
+            verts.extend([tuple(center-f*length/2),tuple(center+side*width/2),
+                          tuple(center+f*length/2),tuple(center-side*width/2),
+                          tuple(center+normal*.012)])
+            faces.extend([(j,j+1,j+4),(j+1,j+2,j+4),(j+2,j+3,j+4),(j+3,j,j+4)])
+            indices.extend([rr.choices(range(3),weights=(5,2,2))[0]]*4)
+    ob=mesh_surface(verts,faces,leaf)
+    for m in mats[1:]:ob.data.materials.append(m)
+    for face,idx in zip(ob.data.polygons,indices):face.material_index=idx;face.use_smooth=False
 
 def build_tree_oak():
     tree_oak(LEAF, LEAF_L, LEAF_D)
@@ -160,13 +215,19 @@ def build_gold():
 # ---------------- zvířata ----------------
 def sheep(graze=False, walk=False):
     sphere((0, 0, 0.52), (0.46, 0.34, 0.32), WOOL, 16)
-    for i in range(7):
-        a = i * 0.9
-        sphere((math.cos(a) * 0.3, math.sin(a) * 0.22, 0.72), (0.2, 0.2, 0.17), WOOL, 10)
+    rr=random.Random(21)
+    for i in range(44):
+        a=rr.uniform(0,math.tau);h=rr.uniform(.42,.78)
+        rx=.39*math.sqrt(max(.08,1-((h-.52)/.36)**2))
+        r=rr.uniform(.085,.14)
+        sphere((math.cos(a)*rx,math.sin(a)*rx*.74,h),(r,r*.92,r*.76),WOOL,12)
     hz = 0.34 if graze else 0.62
     hx = 0.62 if graze else 0.52
     sphere((hx, 0, hz), (0.17, 0.13, 0.14), DARK, 10)
     sphere((hx - 0.08, 0, hz + 0.13), (0.13, 0.13, 0.1), WOOL, 10)
+    sphere((hx+.095,0,hz-.035),(.11,.085,.085),DARK,14)
+    for side in (-1,1):
+        sphere((hx+.035,side*.115,hz+.025),(.023,.014,.025),BRONZE,10)
     for sy in (-1, 1):
         box((hx - 0.1, sy * 0.16, hz + 0.05), (0.16, 0.05, 0.07), DARK,
             rot=(sy * 0.5, 0, 0))
@@ -175,26 +236,44 @@ def sheep(graze=False, walk=False):
         limb((lx, ly, 0.36), 0.36, 0.07, DARK, ang)
 
 def deer(graze=False):
-    body = mat("deer", (0.55, 0.38, 0.24), 0.9)
-    sphere((0, 0, 0.78), (0.52, 0.30, 0.30), body, 16)
-    sphere((-0.52, 0, 0.92), (0.10, 0.09, 0.12), WHITE, 8)
+    body=mat("deer",(0.33,.18,.085),.86)
+    tan=mat("deer_tan",(.48,.29,.15),.88)
+    muzzle=mat("deer_muzzle",(.12,.085,.065),.85)
+    antler=mat("antler",(.52,.39,.24),.83)
+    sphere((-.02,0,.83),(.60,.245,.285),body,28)
+    sphere((-.38,0,.83),(.29,.238,.27),body,24)
+    sphere((.39,0,.87),(.25,.234,.29),body,24)
+    sphere((-.51,0,.87),(.14,.155,.16),CREAM,16)
+    tapered((-.54,0,.97),(-.67,0,.83),.065,.025,body,10)
     if graze:
-        cyl((0.62, 0, 0.62), 0.10, 0.72, body, 10, rot=(0, math.radians(48), 0))
-        hx, hz = 0.92, 0.34
+        neck=(.66,0,.82);head=(.94,0,.38)
     else:
-        cyl((0.56, 0, 1.02), 0.11, 0.62, body, 10, rot=(0, math.radians(-32), 0))
-        hx, hz = 0.78, 1.30
-    sphere((hx, 0, hz), (0.21, 0.12, 0.13), body, 10)
-    sphere((hx + 0.16, 0, hz - 0.04), (0.09, 0.07, 0.07), DARK, 8)
-    for sy in (-1, 1):
-        box((hx - 0.12, sy * 0.16, hz + 0.08), (0.18, 0.04, 0.08), body, rot=(sy * 0.6, 0, 0))
+        neck=(.59,0,1.17);head=(.78,0,1.42)
+    tapered((.36,0,.84),neck,.215,.13,body,24)
+    sphere(neck,(.14,.135,.17),body,20)
+    tapered(neck,head,.125,.095,body,24)
+    hx,hy,hz=head
+    sphere(head,(.19,.105,.14),body,20)
+    sphere((hx+.13,0,hz-.045),(.15,.077,.081),tan,16)
+    sphere((hx+.24,0,hz-.065),(.045,.065,.044),muzzle,12)
+    for side in (-1,1):
+        sphere((hx+.025,side*.098,hz+.033),(.035,.015,.029),DARK,10)
+        ear=sphere((hx-.105,side*.17,hz+.095),(.13,.046,.054),tan,14)
+        ear.rotation_euler[2]=side*.52
         if not graze:
-            cyl((hx - 0.10, sy * 0.08, hz + 0.30), 0.022, 0.46, WOOD_L, 6,
-                rot=(sy * 0.35, math.radians(14), 0))
-            cyl((hx - 0.02, sy * 0.15, hz + 0.38), 0.015, 0.26, WOOD_L, 6,
-                rot=(sy * 0.7, math.radians(-30), 0))
-    for lx, ly in ((0.36, 0.16), (0.36, -0.16), (-0.36, 0.16), (-0.36, -0.16)):
-        limb((lx, ly, 0.62), 0.62, 0.07, body, 0)
+            base=(hx-.08,side*.065,hz+.10)
+            joint=(hx-.10,side*.15,hz+.29)
+            tip=(hx-.19,side*.23,hz+.49)
+            tapered(base,joint,.032,.024,antler,10);tapered(joint,tip,.024,.008,antler,9)
+            tapered(joint,(hx+.015,side*.19,hz+.41),.018,.006,antler,8)
+            tapered((hx-.14,side*.19,hz+.39),(hx-.03,side*.23,hz+.54),.015,.004,antler,8)
+    for lx,ly in ((.35,.15),(.35,-.15),(-.39,.15),(-.39,-.15)):
+        knee=(lx+(.08 if lx<0 else -.035),ly,.36)
+        ankle=(lx+(.015 if lx<0 else .03),ly,.065)
+        tapered((lx,ly,.66),knee,.09,.045,body,12)
+        sphere(knee,(.044,.045,.055),tan,12)
+        tapered(knee,ankle,.043,.027,tan,10)
+        box((ankle[0]+.025,ly,.047),(.09,.065,.085),muzzle)
 
 def boar():
     body = mat("boar", (0.30, 0.23, 0.18), 1.0)
@@ -223,7 +302,7 @@ NATURE = {
 palette()
 # konfigurace: tunika, kalhoty, zbroj, helma, štít, zbraň, plášť, vlasy
 UNITS_CFG = {
-    "villager":    dict(tunic="cream", legs="brown_c", hat="straw", weapon="axe_tool"),
+    "villager":    dict(tunic="linen", legs="brown_c", hat="straw", weapon="axe_tool"),
     "legionary":   dict(tunic="red", legs="skin_d", armor="lorica", helmet="galea",
                         shield="scutum", weapon="gladius"),
     "spearman":    dict(tunic="green_c", legs="brown_c", armor="mail", helmet="galea",
@@ -291,10 +370,36 @@ def weapon(kind, hand, angle):
 def shield(kind, pos):
     x, y, z = pos
     if kind == "scutum":
-        box((x, y, z), (0.10, 0.52, 1.02), RED, rot=(0, math.radians(6), 0))
-        box((x + 0.045, y, z), (0.05, 0.16, 0.16), GOLD)
-        box((x + 0.04, y, z + 0.38), (0.04, 0.44, 0.07), GOLD)
-        box((x + 0.04, y, z - 0.38), (0.04, 0.44, 0.07), GOLD)
+        verts=[];faces=[]
+        cols=14
+        def front(yy):return x+.092-.09*(yy/.27)**2
+        for layer in (0,-.045):
+            for i in range(cols+1):
+                yy=-.27+i*.54/cols
+                trim=.045*(abs(yy)/.27)**6
+                verts.extend([(front(yy)+layer,y+yy,z-.49+trim),(front(yy)+layer,y+yy,z+.49-trim)])
+        offset=2*(cols+1)
+        for i in range(cols):
+            k=i*2
+            faces += [(k,k+2,k+3,k+1),(offset+k+1,offset+k+3,offset+k+2,offset+k),
+                      (k,offset+k,offset+k+2,k+2),(k+1,k+3,offset+k+3,offset+k+1)]
+        faces += [(0,1,offset+1,offset),(offset-2,2*offset-2,2*offset-1,offset-1)]
+        mesh_surface(verts,faces,RED_D)
+        for sign in (-1,1):
+            for i in range(cols):
+                ya=-.27+i*.54/cols;yb=ya+.54/cols
+                za=z+sign*(.49-.045*(abs(ya)/.27)**6)
+                zb=z+sign*(.49-.045*(abs(yb)/.27)**6)
+                tapered((front(ya)+.006,y+ya,za),(front(yb)+.006,y+yb,zb),.012,.012,BRONZE,8)
+            tapered((front(sign*.27)+.006,y+sign*.27,z-.45),(front(sign*.27)+.006,y+sign*.27,z+.45),.012,.012,BRONZE,8)
+        sphere((x+.10,y,z),(.075,.105,.105),BRONZE,20)
+        sphere((x+.15,y,z),(.045,.062,.062),IRON,16)
+        # Original decorative geometric motifs, visible at sprite scale.
+        for sign in (-1,1):
+            for i in range(3):
+                y0=y+sign*(.08+i*.035);y1=y+sign*(.15+i*.028)
+                for v in (-1,1):
+                    tapered((front(y0-y)+.008,y0,z+v*.11),(front(y1-y)+.008,y1,z+v*(.18+i*.06)),.013,.009,GOLD,8)
     elif kind in ("oval", "oval_blue"):
         m = BLUE if kind == "oval_blue" else RED_D
         sphere((x, y, z), (0.09, 0.30, 0.48), m, 14)
@@ -309,6 +414,11 @@ def helmet(kind, hx, hz):
         sphere((hx, 0, hz + 0.05), (0.20, 0.20, 0.17), m, 14)
         box((hx - 0.16, 0, hz - 0.10), (0.16, 0.34, 0.05), m, rot=(0, math.radians(28), 0))
         box((hx + 0.17, 0, hz + 0.02), (0.10, 0.30, 0.04), m)  # kšilt
+        ellipse_band((hx,0,hz+.025),.20,.20,.025,BRONZE)
+        for side in (-1,1):
+            cheek=sphere((hx+.065,side*.16,hz-.082),(.105,.042,.14),m,16)
+            cheek.rotation_euler[2]=side*.11
+            sphere((hx+.07,side*.195,hz-.055),(.024,.012,.024),BRONZE,12)
         if kind == "crest":
             box((hx, 0, hz + 0.30), (0.10, 0.46, 0.22), RED)  # příčný hřeben centuriona
     elif kind == "cap":
@@ -321,24 +431,43 @@ def humanoid(cfg, pose):
     arm_a = {"idle": 8, "walk1": -24, "walk2": 24, "attack": -135, "gather": 62}[pose]
     lean = {"idle": 0, "walk1": 6, "walk2": 6, "attack": 10, "gather": 26}[pose]
     hip_z, sho_z, head_z = 0.86 * big, 1.42 * big, 1.66 * big
-    # nohy (braccae / holé) + boty
-    for side, sgn in ((-0.13, 1), (0.13, -1)):
-        a = leg_a * sgn
-        limb((0, side * big, hip_z), hip_z - 0.06, 0.15 * big, cfg["legs"], a)
-        fx = math.sin(math.radians(a)) * (hip_z - 0.06)
-        box((fx + 0.05, side * big, 0.045), (0.26, 0.13, 0.09), DARK)
+    # Dvě spojité kónické končetiny, boty skutečně v místě kotníku.
+    sandal=mat("leather_sandal",(.22,.115,.055),.9)
+    for side,sgn in ((-.13,1),(.13,-1)):
+        a=math.radians(leg_a*sgn)
+        ay=side*big
+        ankle=(math.sin(a)*.61*big,ay,.10+.08*(pose.startswith("walk") and sgn==1))
+        knee=(ankle[0]*.49+.035,ay,hip_z*.50+.02)
+        tapered((0,ay,hip_z),knee,.098*big,.063*big,cfg["legs"],16)
+        sphere(knee,(.067*big,.068*big,.078*big),cfg["legs"],12)
+        tapered(knee,ankle,.064*big,.044*big,cfg["legs"],14)
+        boot=sphere((ankle[0]+.055,ay,ankle[2]-.047),(.137*big,.074*big,.058*big),sandal,16)
+        for dz in (.035,.12):
+            ellipse_band((ankle[0],ay,ankle[2]+dz),.053*big,.056*big,.026,sandal)
     # sukně tuniky
     cone((0, 0, hip_z + 0.02), 0.30 * big, 0.23 * big, 0.34 * big, cfg["tunic"], 12)
-    # trup
+    # Trup a lorica segmentata: prostorová silueta místo pravoúhlého bloku.
     torso_m = IRON if cfg.get("armor") else cfg["tunic"]
-    box((math.sin(math.radians(lean)) * 0.28, 0, (hip_z + sho_z) / 2 + 0.06),
-        (0.34 * big, 0.46 * big, 0.62 * big), torso_m, rot=(0, math.radians(lean), 0))
+    tx=math.sin(math.radians(lean))*.28
+    chest=sphere((tx,0,(hip_z+sho_z)/2+.06),(.215*big,.262*big,.34*big),torso_m,24)
+    chest.rotation_euler[1]=math.radians(lean)
+    belt=mat("leather_belt",(.23,.105,.045),.86)
+    ellipse_band((.02,0,hip_z+.075),.235*big,.282*big,.065*big,belt)
+    box((.235*big,0,hip_z+.075),(.045,.11,.08),BRONZE)
     if cfg.get("armor") == "lorica":
-        for i in range(4):
-            z = hip_z + 0.18 + i * 0.15
-            box((math.sin(math.radians(lean)) * (z - hip_z) * 0.9, 0, z),
-                (0.38 * big, 0.50 * big, 0.07), BRONZE if i == 3 else IRON,
-                rot=(0, math.radians(lean), 0))
+        for i in range(5):
+            zz=hip_z+.15+i*.105*big
+            rx=(.205+min(i,3)*.008)*big
+            ry=(.255+min(i,3)*.009)*big
+            ellipse_band((math.sin(math.radians(lean))*(zz-hip_z)*.9,0,zz),
+                         rx,ry,.09*big,IRON,lean)
+        for side in (-1,1):
+            shell=sphere((tx,side*.236*big,sho_z-.055),(.21*big,.113*big,.12*big),IRON,18)
+            for z0 in (sho_z-.09,sho_z-.145):
+                ellipse_band((tx,side*.247*big,z0),.19*big,.10*big,.035*big,BRONZE,lean)
+        for side in (-1,1):
+            box((.222*big,side*.11*big,hip_z+.37),(.045,.035,.25*big),belt,rot=(0,math.radians(lean),0))
+            sphere((.25*big,side*.11*big,hip_z+.30),(.026,.028,.028),BRONZE,10)
     if cfg.get("armor") == "mail":
         box((0.02, 0, hip_z + 0.1), (0.38 * big, 0.50 * big, 0.30), mat("mail", (0.42, 0.44, 0.47), 0.5, 0.6))
     if cfg.get("pelt"):
@@ -361,6 +490,14 @@ def humanoid(cfg, pose):
     else:
         sphere((hx - 0.03, 0, head_z + 0.07), (0.19, 0.185, 0.17), hair_m, 12)
         sphere((hx + 0.06, 0, head_z - 0.02), (0.16, 0.16, 0.17), SKIN, 12)
+    # Tvár, krk, ruce: drobné čitelné objemy místo anonymní koule.
+    sphere((hx+.035,0,head_z-.18*big),(.10*big,.10*big,.10*big),SKIN_D,14)
+    sphere((hx+.171*big,0,head_z-.012*big),(.048*big,.041*big,.044*big),SKIN,14)
+    for side in (-1,1):
+        sphere((hx+.133*big,side*.078*big,head_z+.045*big),(.025,.013,.018),DARK,10)
+        if not cfg.get("helmet") and not cfg.get("hood"):
+            sphere((hx,side*.163*big,head_z-.035),(.047,.025,.060),SKIN,12)
+    sphere((hx+.145*big,0,head_z-.083*big),(.019,.043,.011),SKIN_D,12)
     if cfg.get("beard"):
         sphere((hx + 0.10, 0, head_z - 0.17), (0.13, 0.14, 0.16), hair_m, 10)
     if cfg.get("torc"):
@@ -469,8 +606,8 @@ DIR_NATURE = {
     "sheep_idle": (lambda: sheep(), 1.85, 0.52),
     "sheep_graze": (lambda: sheep(True), 1.85, 0.52),
     "sheep_walk": (lambda: sheep(False, True), 1.85, 0.52),
-    "deer_idle": (lambda: deer(), 2.55, 0.78),
-    "deer_graze": (lambda: deer(True), 2.55, 0.78),
+    "deer_idle": (lambda: deer(), 3.05, 0.933),
+    "deer_graze": (lambda: deer(True), 3.05, 0.933),
     "boar": (boar, 1.95, 0.45),
 }
 
@@ -502,6 +639,7 @@ def setup(res, samples=24, threads=0):
     sun = bpy.data.objects.new("Sun", sun_data)
     scene.collection.objects.link(sun)
     sun.rotation_euler = (math.radians(52), math.radians(18), math.radians(135))
+    lighting(scene, sun, bg)
     cam_data = bpy.data.cameras.new("Cam")
     cam_data.type = "ORTHO"
     cam = bpy.data.objects.new("Cam", cam_data)
@@ -547,8 +685,11 @@ def render_strip(scene, cam, res, out_path, colors=96):
     strip = Image.new("RGBA", (res * len(frames), res), (0, 0, 0, 0))
     for i, im in enumerate(frames):
         strip.paste(im, (i * res, 0))
-    q = strip.quantize(colors=colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    q.save(out_path, optimize=True)
+    if colors == 0:
+        strip.save(out_path, optimize=True)
+    else:
+        q = strip.quantize(colors=colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+        q.save(out_path, optimize=True)
     print(f"RENDERED_STRIP {os.path.basename(out_path)} {strip.size[0]}x{strip.size[1]} anchorY={anchor_y}")
 
 def parse_arg(prefix, default=None):

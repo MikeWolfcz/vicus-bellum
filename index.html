@@ -2007,6 +2007,51 @@ function drawRomanBridgePillar(xC,yC,isNear,isCenter,vis){
     ctx.fillRect(px-1.4*z,pyM-1.8*z,2.8*z,2.2*z);
   }
 }
+// Procedurální detail terénu se připravuje jednou do malých textur.
+// Stejná varianta se sdílí mezi dlaždicemi, žádné náhodné kreslení za snímek.
+const TERRAIN_DETAIL_CACHE=new Map();
+function terrainDetail(kind,variant){
+  const key=kind+':'+variant;
+  if(TERRAIN_DETAIL_CACHE.has(key))return TERRAIN_DETAIL_CACHE.get(key);
+  if(typeof document==='undefined')return null;
+  const c=document.createElement('canvas');c.width=128;c.height=64;
+  const p=c.getContext('2d');if(!p)return null;
+  let seed=(variant+1)*7919+(kind==='grass'?17:kind==='dirt'?39:91);
+  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+  p.save();
+  p.beginPath();p.moveTo(64,0);p.lineTo(128,32);p.lineTo(64,64);p.lineTo(0,32);p.closePath();p.clip();
+  const grass=kind==='grass',winter=kind==='winter';
+  const colors=grass?['#26391b35','#9aa05a29','#6251302a']:
+    winter?['#657c7430','#ffffff45','#9fac9d2c']:['#55402a3b','#b89a7144','#6c59372c'];
+  // Více velikostí měkkých skvrn a zrnitosti, bez tvrdých hran.
+  for(let i=0;i<24;i++){
+    const x=rnd()*128,y=rnd()*64,rx=4+rnd()*14,ry=2+rnd()*7;
+    const g=p.createRadialGradient(x,y,0,x,y,rx);
+    g.addColorStop(0,colors[i%colors.length]);g.addColorStop(1,'#00000000');
+    p.save();p.translate(x,y);p.scale(1,ry/rx);p.translate(-x,-y);
+    p.fillStyle=g;p.beginPath();p.arc(x,y,rx,0,Math.PI*2);p.fill();p.restore();
+  }
+  for(let i=0;i<220;i++){
+    const x=rnd()*128,y=rnd()*64,rr=.35+rnd()*1.25;
+    p.fillStyle=colors[i%3];p.beginPath();p.ellipse(x,y,rr,rr*.55,0,0,Math.PI*2);p.fill();
+  }
+  if(grass){
+    for(let i=0;i<34;i++){
+      const x=rnd()*128,y=rnd()*64;
+      p.strokeStyle=i%2?'#253a1e55':'#a2a56865';p.lineWidth=.65+rnd()*.45;
+      for(let j=0;j<3;j++){
+        p.beginPath();p.moveTo(x+j-1,y);p.lineTo(x+(j-1)*2.5,y-2-rnd()*4);p.stroke();
+      }
+    }
+  }else if(!winter){
+    for(let i=0;i<18;i++){
+      const x=rnd()*128,y=rnd()*64,r=.65+rnd()*1.3;
+      p.fillStyle='#594b3660';p.beginPath();p.ellipse(x,y,r,r*.75,0,0,Math.PI*2);p.fill();
+      p.fillStyle='#c2ab8360';p.fillRect(x-.4,y-.6,r*.8,.7);
+    }
+  }
+  p.restore();TERRAIN_DETAIL_CACHE.set(key,c);return c;
+}
 function draw(){
   if(!ctx||!G)return;
   G.cam.x=clamp(G.cam.x,-MAP*TW/2,MAP*TW/2);
@@ -2025,16 +2070,19 @@ function draw(){
     if(!ex){ctx.fillStyle='#0a0d08'}
     else if(tv===1){
       const shim=Math.sin(G.t*2.4+x*.7+y*.5)*.5+.5;
-      ctx.fillStyle=winter?(vis?(shim>.5?'#6d8fa6':'#608198'):'#334957'):(vis?(shim>.5?'#346e8f':'#2d6282'):'#193647');
+      ctx.fillStyle=winter?(vis?shade('#63848b',Math.round(shim*8)):'#334957'):(vis?shade('#315c60',Math.round(shim*9)):'#1c3539');
     }else if(tv===2){
       ctx.fillStyle=winter?(vis?'#8ca2a8':'#455459'):(vis?(hv<.5?'#6a8f8f':'#7a9685'):'#364a4a');
     }else if(winter){
-      ctx.fillStyle=vis?(hv<.5?'#b4c2b2':'#a7b8a6'):'#57665a';
+      ctx.fillStyle=vis?shade('#aab7a8',Math.round((hv-.5)*8)):'#57665a';
     }else if(isPath(x,y)){
-      ctx.fillStyle=vis?(hv<.5?'#9a7f56':'#8f744e'):'#55452f';
+      ctx.fillStyle=vis?shade('#97805a',Math.round((hv-.5)*9)):'#55452f';
     }else{
-      const greens=['#55763c','#5d8042','#4f7038','#648748','#597d3e'];
-      ctx.fillStyle=vis?greens[Math.floor(hv*greens.length)]:'#2e4226';
+      // Mírné plynulé změny barvy v ploše, ne kontrastní náhodná šachovnice.
+      const ax=x/5,ay=y/5,ix=Math.floor(ax),iy=Math.floor(ay),fx=ax-ix,fy=ay-iy;
+      const macro=(hash(ix,iy)*(1-fx)+hash(ix+1,iy)*fx)*(1-fy)+
+        (hash(ix,iy+1)*(1-fx)+hash(ix+1,iy+1)*fx)*fy;
+      ctx.fillStyle=vis?shade('#687d43',Math.round((macro-.5)*22+(hv-.5)*4)):'#34462c';
     }
     ctx.beginPath();
     ctx.moveTo(sx,sy);ctx.lineTo(sx+TW/2*z,sy+TH/2*z);ctx.lineTo(sx,sy+TH*z);ctx.lineTo(sx-TW/2*z,sy+TH/2*z);
@@ -2050,21 +2098,10 @@ function draw(){
         for(let i=0;i<4;i++){
           ctx.beginPath();ctx.ellipse(sx+(i-1.5)*9*z,sy+TH/2*z+Math.sin(i*2.1+x)*4*z,3.4*z,1.8*z,0,0,7);ctx.fill();
         }
-      }else if(tv===0&&vis&&z>.55){
-        /* textura: skvrny, tráva, květy */
-        ctx.globalAlpha=.16;ctx.fillStyle=hv<.5?'#2e4a22':'#8aa85e';
-        ctx.beginPath();ctx.ellipse(sx+(hv-.5)*26*z,sy+TH/2*z+(hash(y,x)-.5)*10*z,11*z,4.5*z,0,0,7);ctx.fill();
-        ctx.globalAlpha=1;
-        if(hv<.14&&!isPath(x,y)){
-          ctx.strokeStyle='#3d612e';ctx.lineWidth=1.4*z;
-          for(let i=-1;i<=1;i++){ctx.beginPath();
-            ctx.moveTo(sx+i*3*z,sy+TH/2*z+3*z);
-            ctx.lineTo(sx+i*4*z,sy+TH/2*z-4*z-Math.abs(i)*1.5*z);ctx.stroke()}
-        }else if(hv>.93&&!winter){
-          ctx.fillStyle=hv>.965?'#e8d44a':'#e8e0f0';
-          for(let i=0;i<3;i++){ctx.beginPath();
-            ctx.arc(sx+Math.sin(i*2.1+x)*7*z,sy+TH/2*z+Math.cos(i*1.6+y)*3.5*z,1.6*z,0,7);ctx.fill()}
-        }
+      }else if(tv===0&&vis&&z>.45){
+        const kind=winter?'winter':isPath(x,y)?'dirt':'grass';
+        const tex=terrainDetail(kind,Math.floor(hv*8));
+        if(tex)ctx.drawImage(tex,sx-TW*z/2,sy,TW*z,TH*z);
       }
     }
   }
@@ -2234,7 +2271,7 @@ function drawAnimal(a){
   ctx.fillStyle='#00000040';
   ctx.beginPath();ctx.ellipse(sx+2*z,sy+1*z,14*z,5.5*z,0,0,7);ctx.fill();
   if(!spr)return;
-  const w=(a.kind==='deer'?78:66)*z;
+  const w=(a.kind==='deer'?93:66)*z;
   drawSpriteDir(spr,a,sx,sy,w,a.kind==='deer'?.765:.700);
 }
 function drawNode(n){
